@@ -1,39 +1,21 @@
-# IDDI Secretaría (iddi-secretaria)
+# iddi-secretaria
 
-Sistema de Gestión Secretarial y Ministerial — Iglesia de Dios (Israelita).
-Secretarial and ministerial management for the IDDI apps hub.
+Secretaría app for Iglesia de Dios (Israelita): where secretaries record services, sermons,
+attendance, letters, agreements and circulars. A second app, **Obreros** (working name), will show
+each level (society or department, local church, zone, nation, international) the information that
+belongs to it.
 
-- **Stack:** Vercel (frontend) + GitHub + Supabase (shared project with iddi-finance).
-- **Language:** Spanish first, English built in.
-- **Planned address:** secretaria.iglesiadediosisraelita.org (domain later).
+## Status (27 Nov 2026)
 
-## What's here today
-- `supabase/migrations/` — database changes for Secretaría:
-  - `per_app_roles_foundation` — roles per app on the shared sign-in (**applied 18 Nov 2026**).
-  - `secretaria_core` — sermons, letters, doctrinal documents, agreements, circulars, files, search, trends (**applied 18 Nov 2026**).
-- `docs/` — plan and decisions.
+- The first version of the app was removed to start again from an approved PRD and screen sketches.
+  Its code is still in this repository's history (commit `a3316fe`) if anything needs to be looked up.
+- The product requirements are in the PRD "IDDI Secretaría + Obreros" (Claude doc, Church Projects).
+- `supabase/migrations` records what is live in the shared Supabase project (`kzaqibqbskoucabnaabf`):
+  the per-app roles foundation (shared with Finance, keep), and the first Secretaría tables (kept for
+  now; to be reshaped or removed once the PRD is approved).
 
-The frontend comes next, copied from the Finance app's shell (Google sign-in, opening screen, daisyUI navy/gold, ES/EN, installable app).
+## Next
 
-## Roles (Secretaría)
-| Role | Level | Assigned to |
-| --- | --- | --- |
-| Administrador Maestro | 6 | everything |
-| Secretario Nacional | 5 | national administration |
-| Secretario de Zona | 4 | zone administration |
-| Encargado Local / Secretario Local | 3 | a church |
-| Predicador | 2 | a church (given by zone level or above) |
-| Secretario de Sociedad / de Departamento | 1 | a society or department |
-
-Hierarchy: International → National → Zone → Local church → Society / Department (same as Finance).
-
-## Search ("IDDI AI")
-Internal only: searches the app's own records (sermons, agreements, documents, letters, circulars) with exact links to the source. No outside AI service is connected.
-
-## Run it and test it
-
-- It is a static site (no build step). Locally: `python3 -m http.server 8080` and open http://localhost:8080.
-- Browser test with a stand-in database: `NODE_PATH=$(npm root -g) node tests/ui.test.mjs` (needs Playwright).
-  It signs in as a Local Secretary, the Master Administrator and a Society Secretary and walks every section.
-- Sign-in uses Google through the shared Supabase project. Add each new site address to
-  Supabase → Authentication → URL Configuration → Redirect URLs.
+1. Approve the PRD.
+2. Sketch and approve the screens of Secretaría and Obreros.
+3. Rebuild.
