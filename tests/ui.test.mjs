@@ -1,0 +1,132 @@
+// Browser test with a stand-in database (tests/mock-supabase.js). Run: NODE_PATH=$(npm root -g) node tests/ui.test.mjs
+import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url); const { chromium } = require("playwright");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const headers = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, "vercel.json"))).headers[0].headers.map((h) => [h.key, h.value]));
+const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split("?")[0]); if (p === "/") p = "/index.html"; const f = path.join(root, p); if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { ...headers, "Content-Type": mime[path.extname(f)] || "application/octet-stream" }); r.end(fs.readFileSync(f)); });
+await new Promise((ok) => srv.listen(0, ok)); const base = `http://localhost:${srv.address().port}`;
+const mock = fs.readFileSync(path.join(root, "tests/mock-supabase.js"), "utf8");
+const results = []; const check = (name, ok, extra = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${extra}`); };
+const browser = await chromium.launch({ executablePath: fs.existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined });
+
+async function open(query, hash = "", viewport = { width: 1280, height: 900 }) {
+  const ctx = await browser.newContext({ viewport });
+  await ctx.addInitScript(() => { try { sessionStorage.setItem("iddi.splash", "1"); localStorage.clear(); } catch (e) {} });
+  const page = await ctx.newPage(); const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/favicon|404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  await page.route("**/cdn.jsdelivr.net/**", (r) => r.fulfill({ contentType: "text/javascript", body: mock }));
+  await page.route(/iglesiadediosisraelita\.org|vercel-storage\.com/, (r) => r.abort());
+  await page.goto(base + "/?" + query + hash);
+  return { page, errors };
+}
+const calls = (page, kind) => page.evaluate((k) => window.__MOCK.calls.filter((c) => c[0] === k).map((c) => c[1]), kind);
+
+// 1 signed out
+{ const { page, errors } = await open("out=1"); await page.waitForSelector("#google-btn");
+  check("sign-in shows the Google button", true); check("sign-in: no errors", !errors.length, errors.join(" | ")); }
+
+// 2 person without a position
+{ const { page } = await open("role=none"); await page.waitForSelector(".login-card h1");
+  check("no position → no-access message", (await page.textContent(".login-card")).includes("cargo")); }
+
+// 3 Secretario local of Oakland
+const { page, errors } = await open("role=local");
+await page.waitForSelector(".kpis");
+check("home greets the brother", (await page.textContent(".greet")).includes("hermano Salomón"));
+check("home counts members and vacant positions", (await page.textContent(".kpis")).includes("5") && (await page.textContent(".kpis")).includes("vacantes"));
+check("six menu groups", (await page.locator(".nav-group").count()) === 6);
+await page.click('[data-group="personas"]'); await page.waitForSelector("#tbl table");
+check("sub-menu pills under Personas", (await page.locator("#subnav .pill").count()) === 4);
+check("Estructura hidden for a local secretary", !(await page.textContent("#subnav")).includes("estructura"));
+check("members list shows only Oakland", (await page.locator("#tbl tbody tr").count()) === 5 && !(await page.textContent("#tbl")).includes("Pedro"));
+check("30+ youth flagged to move society", (await page.textContent("#tbl")).includes("Puede pasar"));
+await page.fill("input[name=q]", "mar"); await page.waitForFunction(() => document.querySelectorAll("#tbl tbody tr").length === 1);
+check("search filters the list", true);
+await page.fill("input[name=q]", "");
+await page.click("#new"); await page.waitForSelector("dialog[open] #pf");
+check("form opens in a native modal dialog", await page.evaluate(() => document.querySelector("dialog.dlg").matches(":modal")));
+await page.click("dialog [type=submit]");
+check("empty required names are not sent", (await calls(page, "person_save")).length === 0);
+await page.fill("dialog input[name=first_name]", "Rut"); await page.fill("dialog input[name=last_name]", "León");
+await page.selectOption("dialog select[name=sex]", "F"); await page.fill("dialog input[name=birth_date]", "2015-04-02");
+await page.selectOption("dialog select[name=family_id]", "__new"); await page.fill("dialog input[name=new_family]", "Familia León");
+await page.check("dialog input[name=soc][value=s-oakland-infantil]");
+await page.setInputFiles("dialog input[name=photo]", { name: "rut.jpg", mimeType: "image/jpeg", buffer: Buffer.from("x") });
+await page.click("dialog [type=submit]");
+check("photo without consent is refused", await page.locator("dialog #err").isVisible() && (await page.textContent("dialog #err")).includes("permiso"));
+await page.check("dialog input[name=consent]"); await page.click("dialog [type=submit]");
+await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+const saved = (await calls(page, "person_save")).at(-1);
+check("member saved with church, family and details", saved.church_id === "o-oak" && saved.first_name === "Rut" && /^f-/.test(saved.family_id) && saved.birth_date === "2015-04-02");
+check("society membership and photo saved", (await calls(page, "membership")).some((m) => m.p_org === "s-oakland-infantil" && m.p_on) && (await calls(page, "photo")).length === 1 && (await calls(page, "upload"))[0].startsWith("o-oak/"));
+await page.waitForFunction(() => document.querySelectorAll("#tbl tbody tr").length === 6);
+check("new member appears in the list", true);
+await page.keyboard.press("Escape");
+
+await page.click('#subnav a[href$="sociedades"]'); await page.waitForSelector("[data-org]");
+check("four societies shown", (await page.locator("[data-org]").count()) === 4);
+await page.click('[data-org="s-oakland-varonil"]'); await page.waitForSelector("dialog[open] #add");
+await page.selectOption("dialog select[name=person]", "p-me"); await page.click("dialog #add [type=submit]");
+await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+check("person added to a society", (await calls(page, "membership")).some((m) => m.p_org === "s-oakland-varonil" && m.p_person === "p-me"));
+
+await page.click('#subnav a[href$="directiva"]'); await page.waitForSelector(".list");
+check("secretary sees the board read-only", (await page.locator("[data-assign]").count()) === 0 && (await page.textContent("main")).includes("Solo el Encargado"));
+await page.click('#subnav a[href$="directorio"]'); await page.waitForSelector("#res");
+await page.selectOption("select[name=subtype]", "juvenil"); await page.waitForFunction(() => document.querySelector("#res").textContent.includes("juvenil@"));
+check("directory finds the Juvenil secretary", true);
+await page.click('[data-group="cultos"]'); await page.waitForSelector(".soon");
+check("later sections say which release brings them", (await page.textContent(".soon")).includes("entrega 3"));
+await page.click('[data-lang="en"]'); await page.waitForFunction(() => document.querySelector('[data-group="personas"]').textContent === "People");
+check("English menu", true);
+check("local secretary run: no errors", !errors.length, errors.join(" | "));
+await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
+
+// 4 Encargado local: names his board, not the Suplente
+{ const { page, errors } = await open("role=enc", "#/personas/directiva"); await page.waitForSelector(".list");
+  check("encargado cannot name Encargado/Suplente", (await page.locator('[data-assign^="o-oak|encargado"], [data-assign^="o-oak|suplente"]').count()) === 0);
+  await page.click('[data-assign="o-oak|tesorero"]'); await page.waitForSelector("dialog[open] #af");
+  await page.selectOption("dialog select[name=person]", "p-marta"); await page.fill("dialog input[name=email]", "tesorero@iddioakland.org"); await page.click("dialog [type=submit]");
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("encargado names the Tesorero", (await calls(page, "assign")).some((a) => a.title === "tesorero" && a.person_id === "p-marta"));
+  await page.waitForSelector('[data-end]'); await page.locator("[data-end]").first().click(); await page.waitForSelector("dialog[open] #ef");
+  await page.click("dialog [type=submit]");
+  check("ending a position needs a reason", await page.locator("dialog[open]").count() === 1);
+  await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("Esc closes the dialog", true);
+  check("encargado run: no errors", !errors.length, errors.join(" | ")); }
+
+// 5 Secretario de zona
+{ const { page, errors } = await open("role=zone"); await page.waitForSelector("#church-pick");
+  check("zone gets a church picker", (await page.locator("#church-pick option").count()) === 2);
+  await page.click('[data-group="obreros"]'); await page.waitForSelector("table");
+  check("Encargados view lists the zone's churches", (await page.locator("tbody tr").count()) === 2 && (await page.textContent("tbody")).includes("Daniel Pérez"));
+  await page.locator('[data-church="o-lodi"]').click(); await page.waitForSelector('[data-assign="o-lodi|encargado"]');
+  await page.click('[data-assign="o-lodi|encargado"]'); await page.selectOption("dialog select[name=person]", "p-pedro");
+  check("zone sees the national-notice note", (await page.textContent("dialog")).includes("nacional"));
+  await page.click("dialog [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("zone names the Lodi Encargado and national is notified", (await calls(page, "assign")).some((a) => a.organization_id === "o-lodi" && a.title === "encargado") && await page.evaluate(() => window.__MOCK.notifications.length === 1));
+  await page.click('[data-group="personas"]'); await page.click('#subnav a[href$="estructura"]'); await page.waitForSelector("[data-add]");
+  await page.click("[data-add]"); await page.fill("dialog input[name=name]", "Madera"); await page.fill("dialog textarea[name=service_times]", "Sábado 10:00"); await page.click("dialog [type=submit]");
+  await page.waitForFunction(() => document.querySelector("main").textContent.includes("Madera"));
+  check("zone adds a church", (await calls(page, "org_save")).some((o) => o.name === "Madera" && o.parent_id === "o-zsw"));
+  check("zone run: no errors", !errors.length, errors.join(" | ")); }
+
+// 6 Society secretary
+{ const { page, errors } = await open("role=society", "#/personas/miembros"); await page.waitForSelector("#tbl table");
+  check("society secretary sees only her society, cannot add", (await page.locator("#tbl tbody tr").count()) === 2 && (await page.locator("#new").count()) === 0);
+  check("society run: no errors", !errors.length, errors.join(" | ")); }
+
+// 7 phone
+{ const { page, errors } = await open("role=local", "#/personas/miembros", { width: 390, height: 844 }); await page.waitForSelector("#tbl table");
+  check("phone: no sideways scroll", !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2)));
+  await page.screenshot({ path: "/tmp/r1-phone.png" });
+  check("phone: no errors", !errors.length, errors.join(" | ")); }
+
+await browser.close(); srv.close();
+const failed = results.filter((x) => !x).length;
+console.log(`\n${results.length - failed}/${results.length} passed`);
+process.exit(failed ? 1 : 0);
