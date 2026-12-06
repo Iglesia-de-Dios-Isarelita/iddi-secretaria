@@ -80,13 +80,37 @@ await page.selectOption("select[name=subtype]", "juvenil"); await page.waitForFu
 check("directory finds the Juvenil secretary", true);
 await page.click('[data-group="cultos"]'); await page.waitForSelector(".soon");
 check("later sections say which release brings them", (await page.textContent(".soon")).includes("entrega 3"));
-await page.click('[data-lang="en"]'); await page.waitForFunction(() => document.querySelector('[data-group="personas"]').textContent === "People");
-check("English menu", true);
+// profile menu: name, preferences, feedback
+await page.click("#profile-btn"); await page.waitForSelector("#profile-pop:not([hidden])");
+check("profile menu shows name, email and position", (await page.textContent(".pp-head")).includes("Salomón Hernández") && (await page.textContent(".pp-head")).includes("me@iddioakland.org"));
+await page.click("#pp-name"); await page.waitForSelector("dialog[open] #nf");
+await page.fill("dialog input[name=first]", "Salomón J."); await page.click("dialog [type=submit]");
+await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+check("my name saved", (await calls(page, "name")).some((a) => a.p_first === "Salomón J." && a.p_sex === "M") && (await page.textContent(".pname")).includes("Salomón J."));
+await page.click("#profile-btn"); await page.click("#pp-prefs");
+await page.click('[data-theme-set="dark"]');
+check("night mode applies and is saved to the account", (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark" && (await calls(page, "prefs")).some((a) => a.p_appearance === "dark"));
+await page.click('[data-accent-set="purple"]');
+check("screen colour applies", (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--blue").trim())) === "#A78BFA");
+await page.screenshot({ path: "/tmp/r1-menu.png" });
+await page.click('[data-theme-set="auto"]'); await page.click('[data-accent-set="blue"]');
+await page.click('#profile-pop [data-lang="en"]'); await page.waitForFunction(() => document.querySelector('[data-group="personas"]').textContent === "People");
+check("English menu, saved to the account", (await calls(page, "prefs")).some((a) => a.p_language === "en"));
+check("menu stays open on Preferences after changing language", await page.isVisible("#pp-prefs-box"));
+await page.keyboard.press("Escape"); check("Esc closes the profile menu", await page.isHidden("#profile-pop"));
+await page.click("#profile-btn"); await page.click("#pp-fb"); await page.waitForSelector("dialog[open] #fb");
+await page.click("dialog #fb [type=submit]");
+check("feedback needs a subject", await page.isVisible("#fb-err"));
+await page.fill("dialog input[name=subject]", "Need a wedding date"); await page.fill("dialog textarea[name=message]", "Please add it to members."); await page.click("dialog #fb [type=submit]");
+await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+check("feedback sent with the screen it came from", (await calls(page, "feedback")).some((a) => a.p_subject === "Need a wedding date" && a.p_page && a.p_org === "o-oak"));
+check("inbox hidden for a local secretary", !(await page.isVisible('#subnav a[href$="comentarios"]')));
 check("local secretary run: no errors", !errors.length, errors.join(" | "));
 await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 
 // 4 Encargado local: names his board, not the Suplente
 { const { page, errors } = await open("role=enc", "#/personas/directiva"); await page.waitForSelector(".list");
+  check("account preferences follow the person (English, night, green)", (await page.evaluate(() => [document.documentElement.lang || "", document.documentElement.dataset.theme, document.documentElement.dataset.accent].join())) .includes("dark,green") && (await page.textContent('[data-group="personas"]')) === "People");
   check("encargado cannot name Encargado/Suplente", (await page.locator('[data-assign^="o-oak|encargado"], [data-assign^="o-oak|suplente"]').count()) === 0);
   await page.click('[data-assign="o-oak|tesorero"]'); await page.waitForSelector("dialog[open] #af");
   await page.selectOption("dialog select[name=person]", "p-marta"); await page.fill("dialog input[name=email]", "tesorero@iddioakland.org"); await page.click("dialog [type=submit]");
@@ -114,6 +138,14 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.waitForFunction(() => document.querySelector("main").textContent.includes("Madera"));
   check("zone adds a church", (await calls(page, "org_save")).some((o) => o.name === "Madera" && o.parent_id === "o-zsw"));
   check("zone run: no errors", !errors.length, errors.join(" | ")); }
+
+// 5b Master reads the feedback inbox
+{ const { page, errors } = await open("role=master", "#/informes/comentarios"); await page.waitForSelector(".fb-item");
+  check("master sees the feedback inbox", (await page.textContent(".fb-list")).includes("Agregar fecha de boda"));
+  await page.click('[data-set="fb-1|done"]'); await page.waitForFunction(() => window.__MOCK.calls.some((c) => c[0] === "fbstatus"));
+  check("master marks feedback solved", true);
+  check("master: no name button without a member record", (await page.locator("#pp-name").count()) === 0);
+  check("master run: no errors", !errors.length, errors.join(" | ")); }
 
 // 6 Society secretary
 { const { page, errors } = await open("role=society", "#/personas/miembros"); await page.waitForSelector("#tbl table");

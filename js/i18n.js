@@ -3,6 +3,18 @@ import { SHARED } from "./i18n-shared.js";
 
 const own = {
   es: {
+    errNoRecord: "Su ficha de miembro todavía no está creada.", errTooMany: "Demasiados mensajes seguidos. Intente más tarde.",
+    // account menu
+    profileMenu: "Mi perfil y preferencias", myProfile: "Mi nombre", preferences: "Preferencias", appearance: "Apariencia", screenColor: "Color de la pantalla",
+    themeAuto: "Automática", themeLight: "Día", themeDark: "Noche", accent_blue: "Azul", accent_green: "Verde", accent_purple: "Morado",
+    treatment: "Trato", hermanoCap: "Hermano", hermanaCap: "Hermana", sFeedback: "Comentarios",
+    fbOpen: "Enviar comentario", fbTitle: "Comentarios y problemas", fbIntro: "¿Algo no funciona, tiene una idea o una pregunta? Escríbanos: llega a la administración internacional.",
+    fbKind: "Tipo de mensaje", fbIssue: "Problema", fbIdea: "Idea", fbQuestion: "Pregunta", fbOther: "Otro",
+    fbSubject: "Asunto", fbSubjectPh: "Por ejemplo: No puedo guardar un miembro", fbMessage: "Cuéntenos", fbMessagePh: "¿Qué hizo, qué esperaba y qué pasó?",
+    fbTech: "Incluir la pantalla y el tipo de equipo (ayuda a resolverlo)", fbSend: "Enviar", fbThanks: "¡Gracias! Su mensaje fue enviado.",
+    fbNeedSubject: "Escriba un asunto corto.", fbNeedMessage: "Describa en unas palabras qué pasó.",
+    fbInboxIntro: "Mensajes enviados desde «Enviar comentario». Los nuevos aparecen primero.", fbInboxEmpty: "No hay comentarios todavía.",
+    fb_new: "Nuevo", fb_seen: "Visto", fb_done: "Resuelto", fbMarkSeen: "Marcar visto", fbMarkDone: "Resuelto",
     appName: "Sistema de Gestión Secretarial y Ministerial", appShort: "Secretaría IDDI",
     noAccessTitle: "Sin acceso", noAccessApp: "Su cuenta todavía no tiene un cargo en Secretaría. Pida a su Secretario de Zona que le asigne uno.",
     roleMaster: "Administrador Maestro", mainMenu: "Menú principal", subMenu: "Submenú", chooseChurch: "Elegir iglesia",
@@ -60,6 +72,18 @@ const own = {
     errAlreadyHolds: "Esa persona ya tiene este cargo.", errReason: "Escriba el motivo.", errNames: "Escriba nombre y apellido.", errValidEmail: "Escriba un correo válido.",
   },
   en: {
+    errNoRecord: "Your member record is not set up yet.", errTooMany: "Too many messages in a row. Try again later.",
+    // account menu
+    profileMenu: "My profile and preferences", myProfile: "My name", preferences: "Preferences", appearance: "Appearance", screenColor: "Screen colour",
+    themeAuto: "Automatic", themeLight: "Day", themeDark: "Night", accent_blue: "Blue", accent_green: "Green", accent_purple: "Purple",
+    treatment: "Form of address", hermanoCap: "Brother", hermanaCap: "Sister", sFeedback: "Feedback",
+    fbOpen: "Send feedback", fbTitle: "Feedback and problems", fbIntro: "Something not working, an idea or a question? Write to us: it goes to the international administration.",
+    fbKind: "Kind of message", fbIssue: "Problem", fbIdea: "Idea", fbQuestion: "Question", fbOther: "Other",
+    fbSubject: "Subject", fbSubjectPh: "For example: I can't save a member", fbMessage: "Tell us", fbMessagePh: "What did you do, what did you expect and what happened?",
+    fbTech: "Include the screen and device type (helps solve it)", fbSend: "Send", fbThanks: "Thank you! Your message was sent.",
+    fbNeedSubject: "Write a short subject.", fbNeedMessage: "Describe in a few words what happened.",
+    fbInboxIntro: "Messages sent from \"Send feedback\". New ones come first.", fbInboxEmpty: "No feedback yet.",
+    fb_new: "New", fb_seen: "Seen", fb_done: "Solved", fbMarkSeen: "Mark seen", fbMarkDone: "Solved",
     appName: "Secretarial and Ministerial Management System", appShort: "Secretaría IDDI",
     noAccessTitle: "No access", noAccessApp: "Your account has no position in Secretaría yet. Ask your Zone Secretary to assign you one.",
     roleMaster: "Master Administrator", mainMenu: "Main menu", subMenu: "Sub-menu", chooseChurch: "Choose church",

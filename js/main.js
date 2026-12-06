@@ -3,6 +3,9 @@ import { installButton, wireInstall } from "./install.js";
 import { html, raw, setHTML, $, $$, esc, friendlyError } from "./util.js";
 import * as api from "./api.js";
 import { renderLogin, renderMessage } from "./views/login.js";
+import { THEMES, ACCENTS, themePref, accentPref, setTheme, setAccent, adopt, isDark } from "./skin.js";
+import { openFeedback } from "./feedback.js";
+import { modal, field, toast } from "./ui.js";
 
 const root = document.getElementById("app");
 setLang(getLang());
@@ -39,7 +42,7 @@ const GROUPS = [
   { id: "obreros", key: "gObreros", subs: [["encargados", "sEncargados", 1], ["directorio-obreros", "sObreroDir", 2], ["promociones", "sPromotions", 2], ["suspensiones", "sSuspensions", 2], ["documentos", "sDocuments", 2], ["salidas", "sSalidas", 2]] },
   { id: "cultos", key: "gServices", subs: [["cultos", "sServices", 3], ["calendario", "sCalendar", 3], ["pedir-obrero", "sAskObrero", 3], ["reuniones", "sMeetings", 3], ["ceremonias", "sCeremonies", 3]] },
   { id: "correspondencia", key: "gLetters", subs: [["cartas", "sLetters", 4], ["circulares", "sCirculars", 4], ["biblioteca", "sLibrary", 4], ["literatura", "sLiterature", 4]] },
-  { id: "informes", key: "gReports", subs: [["tendencias", "sTrends", 6], ["estadisticas", "sStats", 6], ["portal", "sPortal", 5]] },
+  { id: "informes", key: "gReports", subs: [["tendencias", "sTrends", 6], ["estadisticas", "sStats", 6], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
 ];
 const VIEWS = {
   inicio: () => import("./views/home.js"),
@@ -49,8 +52,9 @@ const VIEWS = {
   "personas/directorio": () => import("./views/directory.js"),
   "personas/estructura": () => import("./views/structure.js"),
   "obreros/encargados": () => import("./views/encargados.js"),
+  "informes/comentarios": () => import("./views/feedback-inbox.js"),
 };
-const visibleSubs = (g) => g.subs.filter(([id]) => id !== "estructura" || app.leadsAbove());
+const visibleSubs = (g) => g.subs.filter(([id]) => (id !== "estructura" || app.leadsAbove()) && (id !== "comentarios" || app.ctx.reads_feedback));
 
 // ---------- boot ----------
 let booting = false, lastUser;
@@ -64,6 +68,8 @@ async function boot() {
     if (!session) return renderLogin(root, { onLang: boot });
     const ctx = await api.context();
     app.ctx = ctx;
+    // preferences saved in the account follow the person to every device
+    if (ctx.prefs) { adopt(ctx.prefs); if (ctx.prefs.language && ctx.prefs.language !== getLang()) setLang(ctx.prefs.language); }
     if (!ctx.is_master && !(ctx.positions || []).length) return renderMessage(root, { title: t("noAccessTitle"), text: t("noAccessApp"), onLang: boot, signOut: true });
     await app.reloadOrgs();
     const churches = app.churches();
@@ -97,10 +103,6 @@ function renderShell() {
       <aside class="sidebar glass" aria-label="${t("mainMenu")}">
         <a class="brand" href="#/inicio"><span class="brand-mark" aria-hidden="true">S</span><span><strong>${t("appShort")}</strong><small>${t("church")}</small></span></a>
         <nav class="nav">${groupLinks}</nav>
-        <div class="side-foot">
-          <div class="me"><span class="av" aria-hidden="true">${initials}</span><span><strong>${name}</strong><small>${topTitle()}</small></span></div>
-          <button type="button" class="ghost" data-signout>${t("signOut")}</button>
-        </div>
       </aside>
       <div class="content">
         <header class="topbar">
@@ -109,9 +111,7 @@ function renderShell() {
             ${churches.length > 1 ? html`<label class="scope"><span class="visually-hidden">${t("chooseChurch")}</span><select id="church-pick">${raw(churches.map((c) =>
               `<option value="${c.id}"${c.id === app.churchId ? " selected" : ""}>${esc(c.name)} · ${esc((app.ancestor(c.id, "zone") || {}).name || "")}</option>`).join(""))}</select></label>`
               : app.church() ? html`<span class="badge">${app.churchLabel(app.churchId)}</span>` : ""}
-            <div class="seg" role="group" aria-label="${t("language")}">${raw(languages.map((l) => `<button type="button" data-lang="${l}" aria-pressed="${l === getLang()}">${l.toUpperCase()}</button>`).join(""))}</div>
-            ${installButton("soft")}
-            <button type="button" class="ghost mobile-only" data-signout>${t("signOut")}</button>
+            ${raw(profileMenu(name, initials))}
           </div>
         </header>
         <div id="subnav"></div>
@@ -120,8 +120,84 @@ function renderShell() {
     </div>`);
   wireInstall(root);
   const pick = $("#church-pick"); if (pick) pick.addEventListener("change", () => app.setChurch(pick.value));
-  $$("[data-lang]").forEach((b) => b.addEventListener("click", () => { setLang(b.dataset.lang); renderShell(); route(); }));
+  wireProfile();
+}
+
+// ---------- profile menu (same as Finance): my name, preferences, install, feedback, sign out ----------
+const ico = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const CHEV = '<svg class="pp-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const themeName = (m) => ({ auto: t("themeAuto"), light: t("themeLight"), dark: t("themeDark") }[m]);
+const prefSummary = () => [getLang() === "es" ? "Español" : "English", themeName(themePref), t("accent_" + accentPref)].join(" · ");
+function profileMenu(name, initials) {
+  const person = app.ctx.person, first = person ? person.first_name : name;
+  return html`<div class="profile-wrap">
+    <button type="button" class="profile-btn" id="profile-btn" aria-haspopup="true" aria-expanded="false" aria-controls="profile-pop" title="${t("profileMenu")}">
+      <span class="me-av" aria-hidden="true">${initials}</span><span class="pname">${first}</span>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="profile-pop glass" id="profile-pop" role="dialog" aria-label="${t("profileMenu")}" hidden>
+      <div class="pp-head"><span class="me-av big" aria-hidden="true">${initials}</span><div><strong>${name}</strong><small>${app.ctx.email}</small><small>${topTitle()}</small></div></div>
+      <div class="pp-links">
+        ${person ? raw(`<button type="button" id="pp-name">${ico('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>')}<span class="grow">${esc(t("myProfile"))}</span>${CHEV}</button>`) : ""}
+        ${raw(`<button type="button" id="pp-prefs" aria-expanded="false" aria-controls="pp-prefs-box">${ico('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>')}<span class="grow">${esc(t("preferences"))}<small class="pp-sum" id="pp-sum">${esc(prefSummary())}</small></span>${CHEV}</button>`)}
+        <div class="pp-prefs" id="pp-prefs-box" hidden>
+          <div class="pp-sec"><span class="pp-label">${t("language")}</span>
+            <div class="seg pp-seg" role="group" aria-label="${t("language")}">${raw(languages.map((l) => `<button type="button" data-lang="${l}" aria-pressed="${l === getLang()}">${l === "es" ? "Español" : "English"}</button>`).join(""))}</div></div>
+          <div class="pp-sec"><span class="pp-label">${t("appearance")}</span>
+            <div class="seg pp-seg" role="group" aria-label="${t("appearance")}">${raw(THEMES.map((m) => `<button type="button" data-theme-set="${m}" aria-pressed="${m === themePref}">${esc(themeName(m))}</button>`).join(""))}</div></div>
+          <div class="pp-sec"><span class="pp-label">${t("screenColor")}</span>
+            <div class="pp-colors" role="radiogroup" aria-label="${t("screenColor")}">${raw(ACCENTS.map((a) => `<button type="button" role="radio" class="pp-color" data-accent-set="${a}" aria-checked="${a === accentPref}"><span class="sw sw-${a}" aria-hidden="true"></span><span>${esc(t("accent_" + a))}</span></button>`).join(""))}</div></div>
+        </div>
+        ${installButton("pp-install")}
+        ${raw(`<button type="button" id="pp-fb">${ico('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>')}<span class="grow">${esc(t("fbOpen"))}</span></button>`)}
+      </div>
+      <button type="button" class="pp-out" data-signout>${t("signOut")}</button>
+    </div></div>`;
+}
+const savePrefs = (p) => api.setMyPreferences(p.language || null, p.appearance || null, p.accent || null).catch(() => { /* kept on this device anyway */ });
+function wireProfile() {
+  const pb = $("#profile-btn"), pop = $("#profile-pop");
+  const openPop = (on) => { pop.hidden = !on; pb.setAttribute("aria-expanded", String(on)); if (on) { const f = pop.querySelector("button"); if (f) f.focus(); } };
+  pb.addEventListener("click", () => openPop(pop.hidden));
+  document.addEventListener("pointerdown", (e) => { if (!pop.hidden && !pop.contains(e.target) && !pb.contains(e.target)) openPop(false); });
+  pop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); openPop(false); pb.focus(); } });
+  const sum = () => { $("#pp-sum").textContent = prefSummary(); };
+  $("#pp-prefs").addEventListener("click", () => { const b = $("#pp-prefs"), box = $("#pp-prefs-box"), on = box.hidden; box.hidden = !on; b.setAttribute("aria-expanded", String(on)); });
+  $$("[data-theme-set]", pop).forEach((b) => b.addEventListener("click", () => {
+    setTheme(b.dataset.themeSet); $$("[data-theme-set]", pop).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); sum(); applyLogos();
+    savePrefs({ appearance: { auto: "automatic", light: "light", dark: "dark" }[themePref] });
+  }));
+  $$("[data-accent-set]", pop).forEach((b) => b.addEventListener("click", () => {
+    setAccent(b.dataset.accentSet); $$("[data-accent-set]", pop).forEach((x) => x.setAttribute("aria-checked", String(x === b))); sum();
+    savePrefs({ accent: accentPref });
+  }));
+  $$("[data-lang]", pop).forEach((b) => b.addEventListener("click", () => {
+    setLang(b.dataset.lang); savePrefs({ language: b.dataset.lang }); renderShell(); route();
+    $("#profile-btn").click(); $("#pp-prefs").click();
+  }));
+  const nb = $("#pp-name"); if (nb) nb.addEventListener("click", () => { openPop(false); editName(); });
+  $("#pp-fb").addEventListener("click", () => { openPop(false); openFeedback({ org: app.churchId }); });
+  pop.addEventListener("click", (e) => { if (e.target.closest("[data-install]")) openPop(false); });
   $$("[data-signout]").forEach((b) => b.addEventListener("click", () => api.auth.signOut()));
+}
+function editName() {
+  const p = app.ctx.person;
+  const m = modal(t("myProfile"), html`<form id="nf" novalidate class="stack">
+    <fieldset class="seg treat" aria-label="${t("treatment")}">
+      <label><input type="radio" name="sex" value="M"${p.sex !== "F" ? " checked" : ""}> ${t("hermanoCap")}</label>
+      <label><input type="radio" name="sex" value="F"${p.sex === "F" ? " checked" : ""}> ${t("hermanaCap")}</label></fieldset>
+    ${field(t("firstName"), html`<input name="first" required minlength="2" maxlength="60" autocomplete="given-name" value="${p.first_name || ""}">`)}
+    ${field(t("lastName"), html`<input name="last" required minlength="2" maxlength="60" autocomplete="family-name" value="${p.last_name || ""}">`)}
+    <p class="muted small">${app.ctx.email}</p>
+    <p class="error-box" id="nerr" role="alert" hidden></p>
+    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div></form>`);
+  const f = $("#nf", m.el);
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); if (!f.reportValidity()) return;
+    const err = $("#nerr", m.el), btn = $("[type=submit]", f), first = f.first.value.trim(), last = f.last.value.trim();
+    btn.disabled = true;
+    try { await api.setMyName(first, last, f.sex.value); Object.assign(p, { first_name: first, last_name: last, sex: f.sex.value }); m.close(); toast(t("saved")); renderShell(); route(); }
+    catch (x) { btn.disabled = false; err.textContent = friendlyError(x, t); err.hidden = false; }
+  });
 }
 
 let token = 0;
@@ -165,7 +241,7 @@ api.auth.onChange((event, session) => {
 });
 
 export function applyLogos() {
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = isDark();
   $$("[data-logo]").forEach((img) => { img.src = `assets/${img.dataset.logo === "full" ? "logo" : "emblem"}-${img.closest(".login-card") || !dark ? "navy" : "white"}.png`; });
 }
 

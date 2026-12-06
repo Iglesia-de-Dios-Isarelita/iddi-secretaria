@@ -78,6 +78,7 @@ export function friendlyError(err, tr) {
   const m = (err && (err.message || err.error_description)) || "";
   const known = [
     ["This email domain is not approved", "errDomain"],
+    ["Your record is not set up yet", "errNoRecord"], ["Too many messages", "errTooMany"],
     ["has not been invited", "signInNotApproved"],
     ["Database error saving new user", "signInNotApproved"],
     ["That email already belongs", "errEmailTaken"],
