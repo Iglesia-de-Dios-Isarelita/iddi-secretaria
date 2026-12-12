@@ -107,7 +107,7 @@ async function boot() {
   } catch (err) {
     console.error(err);
     renderMessage(root, { title: t("signInError"), text: friendlyError(err, t), onLang: boot, signOut: true });
-  } finally { booting = false; window.__appReady = true; }
+  } finally { booting = false; window.__appReady = true; window.dispatchEvent(new Event("iddi:ready")); }
 }
 
 function topTitle() {

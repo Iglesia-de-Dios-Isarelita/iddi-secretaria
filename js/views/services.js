@@ -62,7 +62,7 @@ async function serviceForm(app, churchId, row, canEdit, onDone) {
     ${!ro && i > 0 ? html`<button type="button" class="ghost" data-rm-cite aria-label="${t("remove")}">×</button>` : ""}</div>`;
   const m = modal(row ? t("serviceOf", { d: fmtDay(r.service_date, { weekday: "long", day: "numeric", month: "long" }) }) : t("newService"), html`<form id="sf" novalidate class="stack">
     <datalist id="bible-books">${BOOKS.map((b) => html`<option value="${b} "></option>`)}</datalist>
-    <fieldset class="grid2" ${ro ? "disabled" : ""}>
+    <fieldset class="grid2 plain" ${ro ? "disabled" : ""}>
       ${field(t("date") + " *", html`<input type="date" name="service_date" required value="${r.service_date}" max="${today()}">`)}
       ${field(t("time"), html`<input type="time" name="service_time" value="${r.service_time ? r.service_time.slice(0, 5) : ""}">`)}
       ${field(t("serviceType") + " *", html`<select name="service_type" required>${options(TYPES.map((k) => [k, t("st2_" + k)]), r.service_type)}</select>`)}
@@ -70,13 +70,13 @@ async function serviceForm(app, churchId, row, canEdit, onDone) {
       ${field(t("preacher") + " *", html`<select name="preacher_person">${options([...people.map((p) => [p.id, app.fullName(p)]), ["__visit", t("visitingPreacher")]], r.preacher_person || (row && !r.preacher_person ? "__visit" : ""), t("choose"))}</select>`, t("preacherHint"))}
       ${field(t("visitorName"), html`<input name="preacher_name" maxlength="120" value="${!r.preacher_person && row ? r.preacher || "" : ""}" placeholder="${t("visitorNamePh")}">`)}
     </fieldset>
-    <fieldset ${ro ? "disabled" : ""}>${field(t("sermonTitle"), html`<input name="title" maxlength="200" value="${r.title || ""}">`)}</fieldset>
-    <fieldset class="att" ${ro ? "disabled" : ""}><legend class="field-label">${t("attendance")}</legend>
+    <fieldset class="plain" ${ro ? "disabled" : ""}>${field(t("sermonTitle"), html`<input name="title" maxlength="200" value="${r.title || ""}">`)}</fieldset>
+    <fieldset class="att plain" ${ro ? "disabled" : ""}><legend class="field-label">${t("attendance")}</legend>
       <div class="att-grid">${GROUPS.map((g) => html`<label class="field"><span class="field-label">${t("att_" + g)}</span><input type="number" inputmode="numeric" min="0" max="5000" name="${g}" value="${r[g] || 0}"></label>`)}
         <div class="att-total"><span>${t("total")}</span><strong id="tot">0</strong></div></div></fieldset>
-    <fieldset class="stack" ${ro ? "disabled" : ""}><legend class="field-label">${t("citations")}</legend><div id="cites" class="stack">${cites.map(citeRow)}</div>
+    <fieldset class="stack plain" ${ro ? "disabled" : ""}><legend class="field-label">${t("citations")}</legend><div id="cites" class="stack">${cites.map(citeRow)}</div>
       ${ro ? "" : html`<button type="button" class="soft" id="add-cite">+ ${t("addCitation")}</button>`}</fieldset>
-    <fieldset class="stack" ${ro ? "disabled" : ""}><legend class="field-label">${t("presentation")}</legend>
+    <fieldset class="stack plain" ${ro ? "disabled" : ""}><legend class="field-label">${t("presentation")}</legend>
       ${field(t("presentationLink"), html`<input type="url" name="presentation_link" value="${r.presentation_link || ""}" placeholder="https://docs.google.com/presentation/…">`)}
       ${ro ? "" : field(t("presentationFile"), html`<input type="file" name="pfile" accept=".pdf,.ppt,.pptx,.key,.odp,image/*">`, t("presentationFileHint"))}
       ${r.presentation_file ? html`<button type="button" class="link-btn" id="open-pres">${t("openPresentation")}</button>` : ""}

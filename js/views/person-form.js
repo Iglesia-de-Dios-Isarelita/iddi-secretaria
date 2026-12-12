@@ -55,16 +55,24 @@ export async function personForm(app, churchId, row, onDone) {
         ${field(t("abilities"), html`<input name="abilities" placeholder="${t("abilitiesPh")}" value="${v(r.abilities)}">`)}
       </div>
       ${field(t("adminNotes"), html`<textarea name="admin_notes" rows="2">${v(r.admin_notes)}</textarea>`, t("adminNotesHint"))}</fieldset>
-      <fieldset><legend>${t("fsPhoto")}</legend>
-        ${photoUrl ? html`<img src="${photoUrl}" alt="${t("currentPhoto")}" width="88" height="88" style="border-radius:50%;object-fit:cover">` : ""}
-        ${field(t("photo"), html`<input type="file" name="photo" accept="image/jpeg,image/png,image/webp">`, t("photoHint"))}
-        <label class="check"><input type="checkbox" name="consent"> <span>${t("photoConsent")}</span></label>
+      <fieldset><legend>${t("photo")}</legend>
+        <p class="muted small fs-note">${t("photoAdminsOnly")}</p>
+        <div class="photo-pick">
+          <div class="photo-prev" id="ph-prev" aria-hidden="true">${photoUrl ? html`<img src="${photoUrl}" alt="">` : [r.first_name, r.last_name].map((x) => (x || "").trim()[0] || "").join("").toUpperCase() || "+"}</div>
+          <div class="stack"><label class="field-label" for="ph-file">${photoUrl ? t("changePhoto") : t("choosePhoto")}</label>
+            <input type="file" id="ph-file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="ph-hint">
+            <small class="muted" id="ph-hint">${t("photoHint")}</small></div>
+        </div>
+        <label class="check consent-card"><input type="checkbox" name="consent"> <span>${t("photoConsent")}</span></label>
       </fieldset>
       ${row ? field(t("changeReason"), html`<input name="reason" maxlength="200" placeholder="${t("changeReasonPh")}">`, t("changeReasonHint")) : ""}
       <p class="error-box" id="err" role="alert" hidden></p>
       <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button type="submit" class="primary">${t("save")}</button></div>
     </form>`, { wide: true });
   const fm = $("#pf", m.el);
+  // show the chosen photo right away in the circle
+  fm.photo.addEventListener("change", () => { const file = fm.photo.files[0], box = $("#ph-prev", m.el); if (!file || !file.type.startsWith("image/")) return;
+    const img = document.createElement("img"); img.alt = ""; img.src = URL.createObjectURL(file); img.onload = () => URL.revokeObjectURL(img.src); box.replaceChildren(img); });
   fm.family_id.addEventListener("change", () => { fm.new_family.disabled = fm.family_id.value !== "__new"; if (!fm.new_family.disabled) fm.new_family.focus(); });
   fm.addEventListener("submit", async (e) => {
     e.preventDefault();

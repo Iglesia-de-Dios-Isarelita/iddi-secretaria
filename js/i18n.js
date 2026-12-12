@@ -522,7 +522,7 @@ const own = {
     family: "Familia", newFamily: "+ Nueva familia", newFamilyName: "Nombre de la nueva familia", newFamilyPh: "Familia Pérez", noFamily: "Sin familia", familyRole: "Lugar en la familia",
     baptismDate: "Fecha de bautismo", baptismPlace: "Lugar de bautismo", presentationDate: "Fecha de presentación (niños)", joinedDate: "Fecha de llegada", cameFrom: "Iglesia de donde vino",
     emergencyName: "Contacto de emergencia", emergencyPhone: "Teléfono de emergencia", abilities: "Dones o servicio", abilitiesPh: "Música, enseñanza…",
-    adminNotes: "Notas privadas", adminNotesHint: "Solo las ven los administradores.", currentPhoto: "Foto actual", photo: "Foto", photoHint: "JPG, PNG o WebP, hasta 5 MB. Para personas con cargo.",
+    adminNotes: "Notas privadas", adminNotesHint: "Solo las ven los administradores.", currentPhoto: "Foto actual", photoAdminsOnly: "Solo la ven los administradores. Guárdela solo con el permiso de la persona.", choosePhoto: "Elegir una foto", changePhoto: "Cambiar la foto", photo: "Foto", photoHint: "JPG, PNG o WebP, hasta 5 MB.",
     photoConsent: "La persona dio su permiso para guardar esta foto.", errConsent: "Marque que la persona dio su permiso para la foto.", errPhotoSize: "La foto pesa más de 5 MB.", errFamilyName: "Escriba el nombre de la nueva familia.",
     // societies
     societiesHelp: "Toque una sociedad o departamento para ver o cambiar quién pertenece.", newDepartment: "Nuevo departamento", departmentPh: "Departamento de Música",
@@ -1073,7 +1073,7 @@ const own = {
     family: "Family", newFamily: "+ New family", newFamilyName: "New family name", newFamilyPh: "Pérez family", noFamily: "No family", familyRole: "Place in the family",
     baptismDate: "Baptism date", baptismPlace: "Baptism place", presentationDate: "Presentation date (children)", joinedDate: "Date joined", cameFrom: "Church they came from",
     emergencyName: "Emergency contact", emergencyPhone: "Emergency phone", abilities: "Gifts or service", abilitiesPh: "Music, teaching…",
-    adminNotes: "Private notes", adminNotesHint: "Only administrators see these.", currentPhoto: "Current photo", photo: "Photo", photoHint: "JPG, PNG or WebP, up to 5 MB. For people with a position.",
+    adminNotes: "Private notes", adminNotesHint: "Only administrators see these.", currentPhoto: "Current photo", photoAdminsOnly: "Only administrators see it. Keep it only with the person's permission.", choosePhoto: "Choose a photo", changePhoto: "Change the photo", photo: "Photo", photoHint: "JPG, PNG or WebP, up to 5 MB.",
     photoConsent: "The person gave permission to keep this photo.", errConsent: "Check that the person gave permission for the photo.", errPhotoSize: "The photo is larger than 5 MB.", errFamilyName: "Enter the new family's name.",
     societiesHelp: "Tap a society or department to see or change who belongs.", newDepartment: "New department", departmentPh: "Music Department",
     societyWord: "Society", edit: "Edit", departmentWord: "Department", membersN: "{n} members", addPerson: "Add person", choosePerson: "Choose person…", add: "Add", remove: "Remove",

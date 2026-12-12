@@ -97,7 +97,7 @@ function sendForm(app, pubs, from, onDone) {
     ${pubs.length > 1 ? field(t("fromWord") + " *", html`<select name="organization_id">${options(pubs.map((o) => [o.id, o.name]), from)}</select>`) : html`<input type="hidden" name="organization_id" value="${from}">`}
     ${field(t("title") + " *", html`<input name="title" required maxlength="200">`)}
     ${field(t("circularText") + " *", html`<textarea name="body" rows="7" required maxlength="20000"></textarea>`)}
-    <fieldset class="stack"><legend>${t("sendTo")}</legend>
+    <fieldset class="stack plain"><legend>${t("sendTo")}</legend>
       <label class="check-inline"><input type="radio" name="audience" value="all" checked> <span id="all-l"></span></label>
       <label class="check-inline"><input type="radio" name="audience" value="chosen"> ${t("chosenChurches")}</label>
       <div id="pick" class="check-list" hidden></div></fieldset>

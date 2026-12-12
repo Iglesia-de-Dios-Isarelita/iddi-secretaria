@@ -5,12 +5,17 @@
 const el = document.getElementById("splash");
 const skip = !el || document.documentElement.classList.contains("no-splash");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Same timing and particle behaviour as Finanzas. On narrow screens the word goes on two lines so it stays large,
+// with "Iglesia de Dios (Israelita)" above it and the system's name below it.
 const TEXT = "SECRETARÍA IDDI";
-const COLORS = ["#ffffff", "#4a8af0", "#ffffff", "#d4ad37"];   // white, church blue, gold
+// white, the person's screen colour (church blue by default), gold
+let accent = "blue"; try { accent = localStorage.getItem("iddi.sec.accent") || "blue"; } catch (e) { /* ignore */ }
+const ACCENT_DOT = { blue: "#4a8af0", green: "#3cc483", purple: "#a78bfa" }[accent] || "#4a8af0";
+const COLORS = ["#ffffff", ACCENT_DOT, "#ffffff", "#d4ad37"];
 const FORM_MS = reduced ? 0 : 2600;   // flying in
-const MIN_MS = 7000;                  // the opening always lasts at least this long
-const OUT_MS = reduced ? 0 : 900;     // particles leave
-const FADE_MS = 600;                  // screen fades to the app
+const MIN_MS = 4400;                  // the opening always lasts at least this long
+const OUT_MS = reduced ? 0 : 450;     // particles leave
+const FADE_MS = 350;                  // screen fades to the app
 const MAX_MS = 15000;                 // never block the app longer than this
 
 if (el && skip) el.remove();
@@ -20,14 +25,16 @@ function start() {
   const t0 = performance.now();
   let ready = !!window.__appReady, leaving = false, done = false, raf = 0;
   let lang = "es"; try { lang = localStorage.getItem("iddi.lang") || "es"; } catch (e) { /* ignore */ }
-  el.querySelector(".splash-cap").textContent = lang === "en" ? "Iglesia de Dios (Israelita) · Secretarial and Ministerial Management System" : "Iglesia de Dios (Israelita) · Sistema de Gestión Secretarial y Ministerial";
+  const top = el.querySelector(".splash-top"); if (top) top.textContent = "Iglesia de Dios (Israelita)";
+  const cap = el.querySelector(".splash-cap"); cap.textContent = "";
+  (lang === "en" ? ["Secretarial and Ministerial", "Management System"] : ["Sistema de Gestión", "Secretarial y Ministerial"]).forEach((x) => { const sp = document.createElement("span"); sp.textContent = x; cap.append(sp); });
   const skipBtn = el.querySelector(".splash-skip");
   skipBtn.textContent = lang === "en" ? "Skip" : "Omitir";
   window.addEventListener("iddi:ready", () => { ready = true; }, { once: true });
 
   const canvas = el.querySelector("canvas"), ctx = canvas.getContext("2d");
   let W = 0, H = 0, dpr = 1, n = 0;
-  let ox, oy, sx, sy, rx, ry, col;
+  let ox, oy, sx, sy, rx, vx, vy, ry, col;
   let form = 0, last = 0;           // 0 = at spawn (outside, invisible) … 1 = formed
   const easeOut = (t) => 1 - Math.pow(1 - t, 3);
   const pointer = { x: -1e5, y: -1e5, on: false, px: -1e5, py: -1e5, speed: 0 }, smooth = { x: -1e5, y: -1e5 };
@@ -42,19 +49,24 @@ function start() {
     const off = document.createElement("canvas"); off.width = W; off.height = H;
     const o = off.getContext("2d", { willReadFrequently: true });
     const family = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+    const lines = W < 640 && H > W ? TEXT.split(" ") : [TEXT];   // phone held upright: one word per line
     let size = 150;
     o.font = `800 ${size}px ${family}`;
-    const m = o.measureText(TEXT);
-    size = Math.max(18, Math.min(size, size * (W * 0.86) / (m.width || 1), H * 0.22));
+    const widest = Math.max(...lines.map((l) => o.measureText(l).width));
+    size = Math.max(18, Math.min(size, size * (W * 0.86) / (widest || 1), (H * (lines.length > 1 ? 0.3 : 0.22)) / lines.length));
     o.font = `800 ${size}px ${family}`; o.textAlign = "center"; o.textBaseline = "middle"; o.fillStyle = "#fff";
-    o.fillText(TEXT, W / 2, H * 0.47);
+    const lh = size * 1.05, y0 = H * 0.47 - (lh * (lines.length - 1)) / 2;
+    lines.forEach((l, i) => o.fillText(l, W / 2, y0 + i * lh));
+    // place the two captions just above and below the word, whatever the screen size
+    el.style.setProperty("--txt-top", Math.round(y0 - size * 0.74) + "px");
+    el.style.setProperty("--txt-bottom", Math.round(y0 + lh * (lines.length - 1) + size * 0.55) + "px");
     const data = o.getImageData(0, 0, W, H).data;
     const stride = Math.max(2, Math.round(size / 48));      // denser on big screens, lighter on phones
     const pts = [];
     for (let y = 0; y < H; y += stride) for (let x = 0; x < W; x += stride) if (data[(y * W + x) * 4 + 3] > 128) pts.push(x, y);
     n = Math.min(pts.length / 2, 24000);
     ox = new Float32Array(n); oy = new Float32Array(n); sx = new Float32Array(n); sy = new Float32Array(n);
-    rx = new Float32Array(n); ry = new Float32Array(n); col = new Uint8Array(n);
+    rx = new Float32Array(n); ry = new Float32Array(n); vx = new Float32Array(n); vy = new Float32Array(n); col = new Uint8Array(n);
     const step = pts.length / 2 / n;
     for (let i = 0; i < n; i++) {
       const k = Math.floor(i * step) * 2;
@@ -76,27 +88,25 @@ function start() {
 
     ctx.clearRect(0, 0, W, H);
     const forming = form < 1, f = easeOut(form);
-    const hit = pointer.speed; pointer.speed *= 0.88;
-    const active = !forming && pointer.on;
-    if (active) {
-      if (smooth.x < -9e4) { smooth.x = pointer.x; smooth.y = pointer.y; }
-      else { const l = Math.max(0.08, 0.3 - hit * 0.006); smooth.x += (pointer.x - smooth.x) * l; smooth.y += (pointer.y - smooth.y) * l; }
-    } else { smooth.x = smooth.y = -1e5; }
-    const R = Math.max(40, Math.min(W, H) * 0.07), R2 = R * R;
+    // The pointer pushes particles only while it moves; each one springs back to its place in a fraction of a second.
+    const speed = Math.min(pointer.speed, 60); pointer.speed *= 0.55;
+    const active = !forming && pointer.on && speed > 0.4;
+    const R = Math.max(36, Math.min(W, H) * 0.06), R2 = R * R;
     for (const b of buckets) b.length = 0;
     for (let i = 0; i < n; i++) {
       if (forming) { buckets[col[i]].push(sx[i] + (ox[i] - sx[i]) * f, sy[i] + (oy[i] - sy[i]) * f); continue; }
-      let inZone = false;
       if (active) {
-        const dx = ox[i] - smooth.x, dy = oy[i] - smooth.y, d2 = dx * dx + dy * dy;
-        if (d2 > 0 && d2 < R2) {
-          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, push = (1 - d / R) * hit * 1.5;
-          rx[i] += nx * push; ry[i] += ny * push;
-          rx[i] += (nx * (R - d) - rx[i]) * 0.06; ry[i] += (ny * (R - d) - ry[i]) * 0.06;
-          inZone = true;
+        const dx = ox[i] + rx[i] - pointer.x, dy = oy[i] + ry[i] - pointer.y, d2 = dx * dx + dy * dy;
+        if (d2 > 0.01 && d2 < R2) {
+          const d = Math.sqrt(d2), k = 1 - d / R, push = k * k * (0.9 + speed * 0.09);
+          vx[i] += (dx / d) * push; vy[i] += (dy / d) * push;
         }
       }
-      if (!inZone) { rx[i] *= 0.97; ry[i] *= 0.97; }
+      if (rx[i] !== 0 || ry[i] !== 0 || vx[i] !== 0 || vy[i] !== 0) {
+        vx[i] = (vx[i] - rx[i] * 0.16) * 0.72; vy[i] = (vy[i] - ry[i] * 0.16) * 0.72;   // spring home, quickly damped
+        rx[i] += vx[i]; ry[i] += vy[i];
+        if (Math.abs(rx[i]) < 0.05 && Math.abs(ry[i]) < 0.05 && Math.abs(vx[i]) < 0.05 && Math.abs(vy[i]) < 0.05) rx[i] = ry[i] = vx[i] = vy[i] = 0;
+      }
       buckets[col[i]].push(ox[i] + rx[i], oy[i] + ry[i]);
     }
     const s = Math.max(1.6, Math.min(2.6, W / 520)), h = s / 2;
