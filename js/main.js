@@ -40,7 +40,7 @@ const GROUPS = [
   { id: "inicio", key: "gHome", subs: [] },
   { id: "personas", key: "gPeople", subs: [["miembros", "sMembers", 1], ["sociedades", "sSocieties", 1], ["directiva", "sBoard", 1], ["directorio", "sDirectory", 1], ["estructura", "sStructure", 1]] },
   { id: "obreros", key: "gObreros", subs: [["encargados", "sEncargados", 1], ["directorio-obreros", "sObreroDir", 2], ["promociones", "sPromotions", 2], ["suspensiones", "sSuspensions", 2], ["documentos", "sDocuments", 2], ["salidas", "sSalidas", 2]] },
-  { id: "cultos", key: "gServices", subs: [["cultos", "sServices", 3], ["calendario", "sCalendar", 3], ["pedir-obrero", "sAskObrero", 3], ["reuniones", "sMeetings", 3], ["ceremonias", "sCeremonies", 3]] },
+  { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 3], ["calendario", "sCalendar", 3], ["pedir-obrero", "sAskObrero", 3], ["reuniones", "sMeetings", 3], ["ceremonias", "sCeremonies", 3]] },
   { id: "correspondencia", key: "gLetters", subs: [["cartas", "sLetters", 4], ["circulares", "sCirculars", 4], ["biblioteca", "sLibrary", 4], ["literatura", "sLiterature", 4]] },
   { id: "informes", key: "gReports", subs: [["tendencias", "sTrends", 6], ["estadisticas", "sStats", 6], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
 ];
@@ -93,40 +93,122 @@ function topTitle() {
 }
 
 const PRACTICE_ROLES = [["local", "prLocal"], ["enc", "prEnc"], ["society", "prSociety"], ["zone", "prZone"], ["master", "prMaster"]];
+const svg = (d, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+export const ICON = {
+  inicio: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M10 21v-6h4v6",
+  personas: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+  obreros: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15M12 6v6M9 9h6",
+  cultos: "M3 6h18v15H3zM16 3v6M8 3v6M3 11h18",
+  correspondencia: "M3 5h18v14H3zM3 6l9 7 9-7",
+  informes: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  menu: "M3 6h18M3 12h18M3 18h18", pin: "M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5",
+  down: "M6 9l6 6 6-6", bell: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
+  sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
+  moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8", more: "M5 12h.01M12 12h.01M19 12h.01",
+};
+const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } } };
+const subHref = (g, id) => `#/${g.id}/${id}`;
+const groupHref = (g) => { const vs = visibleSubs(g); return "#/" + g.id + (vs.length ? "/" + (app.subs[g.id] || vs[0][0]) : ""); };
+let openGroup = null;
+function locationText() {
+  const c = app.church(); if (!c) return t(app.isMaster() ? "roleMaster" : "appShort");
+  const z = app.ancestor(c.id, "zone"), n = app.ancestor(c.id, "national");
+  return [n && (n.country_code === "SLV" ? "El Salvador" : n.country_code === "USA" ? t("usa") : n.name), z && z.name, c.name].filter(Boolean);
+}
 function renderShell() {
   const person = app.ctx.person;
   const name = person ? app.fullName(person) : app.ctx.email;
   const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
   const churches = app.churches();
-  const groupLinks = GROUPS.map((g) => html`<a class="nav-group" href="#/${g.id}${visibleSubs(g).length ? "/" + (app.subs[g.id] || visibleSubs(g)[0][0]) : ""}" data-group="${g.id}">${t(g.key)}</a>`);
+  const mini = store.get("iddi.sec.mini", "0") === "1";
+  const loc = locationText();
+  const locInner = raw(`<span class="loc-pin">${svg(ICON.pin, 18)}</span><span class="loc-text">${Array.isArray(loc) ? loc.map((x, i) => `<span${i === 0 && loc.length > 2 ? ' class="ln"' : ""}>${esc(x)}</span>`).join('<i aria-hidden="true">›</i>') : esc(loc)}</span>`);
+  const navGroups = GROUPS.map((g) => {
+    const vs = visibleSubs(g);
+    if (!vs.length) return html`<a class="nav-item" href="#/${g.id}" data-group="${g.id}">${raw(svg(ICON[g.id]))}<span class="lab">${t(g.key)}</span></a>`;
+    return html`<div class="nav-sec" data-sec="${g.id}">
+      <button type="button" class="nav-item sec-btn" data-group="${g.id}" aria-expanded="false" aria-controls="subs-${g.id}">${raw(svg(ICON[g.id]))}<span class="lab">${t(g.key)}</span><span class="chev">${raw(svg(ICON.down, 16))}</span></button>
+      <div class="nav-subs" id="subs-${g.id}" hidden>${vs.map(([id, key, rel]) => html`<a class="nav-sub" href="${subHref(g, id)}" data-sub="${g.id}/${id}">${t(key)}${rel > 1 ? html` <span class="rel" title="${t("releaseShort", { n: rel })}">${rel}</span>` : ""}</a>`)}</div></div>`;
+  });
+  const tabIds = ["personas", "obreros", "inicio", "cultos"];
   setHTML(root, html`
-    <div class="shell">
-      <aside class="sidebar glass" aria-label="${t("mainMenu")}">
-        <a class="brand" href="#/inicio"><span class="brand-mark" aria-hidden="true">S</span><span><strong>${t("appShort")}</strong><small>${t("church")}</small></span></a>
-        <nav class="nav">${groupLinks}</nav>
+    <div class="shell${mini ? " mini" : ""}">
+      <aside class="side" aria-label="${t("mainMenu")}">
+        <button type="button" class="ham" id="ham" aria-label="${t("toggleMenu")}" aria-pressed="${mini}">${raw(svg(ICON.menu, 22))}</button>
+        <a class="brand" href="#/inicio"><img data-logo="emblem" alt="${t("church")}" width="42" height="44"><span class="lab"><strong>${t("church")}</strong><small>${t("appShort")}</small></span></a>
+        <nav class="nav">${navGroups}</nav>
       </aside>
-      <div class="content">
+      <div class="main">
+        <header class="top">
+          <a class="top-brand" href="#/inicio"><img data-logo="emblem" alt="" width="34" height="36"><span><strong>${t("appShort")}</strong><small>${t("church")}</small></span></a>
+          ${churches.length > 1 ? html`<label class="loc pick" title="${t("chooseChurch")}">${locInner}${raw(svg(ICON.down, 16))}<select id="church-pick" aria-label="${t("chooseChurch")}">${raw(churches.map((c) =>
+              `<option value="${c.id}"${c.id === app.churchId ? " selected" : ""}>${esc(c.name)} · ${esc((app.ancestor(c.id, "zone") || {}).name || "")}</option>`).join(""))}</select></label>`
+            : html`<span class="loc">${locInner}</span>`}
+          <span class="spacer"></span>
+          <button type="button" class="icon-round" id="theme-btn" aria-label="${isDark() ? t("toDay") : t("toNight")}" title="${isDark() ? t("toDay") : t("toNight")}">${raw(svg(isDark() ? ICON.sun : ICON.moon, 19))}</button>
+          <a class="icon-round bell" href="#/inicio" aria-label="${t("noticesWord")}" title="${t("noticesWord")}">${raw(svg(ICON.bell, 19))}<span class="dot-badge" id="bell-dot" hidden></span></a>
+          ${raw(profileMenu(name, initials))}
+        </header>
         ${api.PRACTICE ? html`<div class="practice-bar" role="status"><span>${t("practiceBar")}</span>
           <label class="practice-as"><span>${t("practiceAs")}</span><select id="practice-role">${raw(PRACTICE_ROLES.map(([v, k]) => `<option value="${v}"${v === api.practiceRole() ? " selected" : ""}>${esc(t(k))}</option>`).join(""))}</select></label>
           <button type="button" class="soft" id="leave-practice">${t("practiceLeave")}</button></div>` : ""}
-        <header class="topbar">
-          <div>${person ? html`<p class="greet">${t("greeting", { who: t(person.sex === "F" ? "hermana" : "hermano"), name })}</p>` : ""}<h1 id="page-title">${t("gHome")}</h1></div>
-          <div class="tools">
-            ${churches.length > 1 ? html`<label class="scope"><span class="visually-hidden">${t("chooseChurch")}</span><select id="church-pick">${raw(churches.map((c) =>
-              `<option value="${c.id}"${c.id === app.churchId ? " selected" : ""}>${esc(c.name)} · ${esc((app.ancestor(c.id, "zone") || {}).name || "")}</option>`).join(""))}</select></label>`
-              : app.church() ? html`<span class="badge">${app.churchLabel(app.churchId)}</span>` : ""}
-            ${raw(profileMenu(name, initials))}
+        <div class="page">
+          <div class="page-head">
+            ${person ? html`<p class="greet">${t("greeting", { who: t(person.sex === "F" ? "hermana" : "hermano"), name })}</p>` : ""}
+            <h1 id="page-title">${t("gHome")}</h1>
+            <p class="crumb" id="crumb"></p>
           </div>
-        </header>
-        <div id="subnav"></div>
-        <main id="view" tabindex="-1"></main>
+          <div id="subnav"></div>
+          <main id="view" tabindex="-1"></main>
+        </div>
       </div>
+      <nav class="tabbar" aria-label="${t("mainMenu")}">
+        ${tabIds.map((id) => { const g = GROUPS.find((x) => x.id === id);
+          return id === "inicio" ? html`<a class="tab-home" href="#/inicio" data-group="inicio"><span class="circ">${raw(svg(ICON.inicio, 24))}</span>${t("gHome")}</a>`
+            : html`<a class="tab" href="${groupHref(g)}" data-group="${id}">${raw(svg(ICON[id], 22))}<span>${t(g.short || g.key)}</span></a>`; })}
+        <button type="button" class="tab" id="more-btn" aria-haspopup="dialog">${raw(svg(ICON.more, 22))}<span>${t("more")}</span></button>
+      </nav>
     </div>`);
+  applyLogos();
   wireInstall(root);
   const pick = $("#church-pick"); if (pick) pick.addEventListener("change", () => app.setChurch(pick.value));
+  $("#ham").addEventListener("click", () => { const sh = $(".shell"), on = !sh.classList.contains("mini"); sh.classList.toggle("mini", on); $("#ham").setAttribute("aria-pressed", String(on)); store.set("iddi.sec.mini", on ? "1" : "0"); });
+  $$(".sec-btn").forEach((b) => b.addEventListener("click", () => {
+    const id = b.dataset.group;
+    // closed: open it and show its section; open: fold it away
+    if (openGroup === id && !$(".shell").classList.contains("mini")) { openGroup = null; syncNav(); return; }
+    openGroup = id; syncNav.lastG = id;
+    const target = groupHref(GROUPS.find((g) => g.id === id));
+    if (location.hash !== target) location.hash = target; else syncNav();
+  }));
+  $("#theme-btn").addEventListener("click", () => {
+    setTheme(isDark() ? "light" : "dark"); savePrefs({ appearance: themePref === "dark" ? "dark" : "light" });
+    const b = $("#theme-btn"); setHTML(b, raw(svg(isDark() ? ICON.sun : ICON.moon, 19))); b.setAttribute("aria-label", isDark() ? t("toDay") : t("toNight")); applyLogos();
+  });
+  $("#more-btn").addEventListener("click", openMore);
   wireProfile();
   const lp = $("#leave-practice"); if (lp) lp.addEventListener("click", () => api.leavePractice());
   const pr = $("#practice-role"); if (pr) pr.addEventListener("change", () => api.startPractice(pr.value));
+}
+// Phone: "Más" opens every group and section in a sheet.
+function openMore() {
+  const m = modal(t("more"), html`<nav class="more-list">${GROUPS.map((g) => { const vs = visibleSubs(g);
+    return html`<div class="more-group"><a class="more-head" href="${groupHref(g)}">${raw(svg(ICON[g.id]))}${t(g.key)}</a>${vs.length ? html`<div class="more-subs">${vs.map(([id, key]) => html`<a href="${subHref(g, id)}">${t(key)}</a>`)}</div>` : ""}</div>`; })}</nav>`);
+  $$("a", m.el).forEach((a) => a.addEventListener("click", () => m.close()));
+}
+// Marks the current group and section in the side menu and the phone bar.
+function syncNav(groupId, subKey) {
+  if (groupId) { syncNav.g = groupId; syncNav.s = subKey; if (openGroup === null || syncNav.lastG !== groupId) openGroup = groupId; syncNav.lastG = groupId; }
+  const g = syncNav.g, s = syncNav.s;
+  $$("[data-group]").forEach((a) => {
+    const on = a.dataset.group === g;
+    a.classList.toggle("on", on && (a.matches(".nav-item:not(.sec-btn), .tab, .tab-home") || $(".shell").classList.contains("mini")));
+    a.classList.toggle("here", on);
+    if (a.matches("a.tab")) a.href = groupHref(GROUPS.find((x) => x.id === a.dataset.group));
+    if (on && a.matches("a")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  $$(".nav-sec").forEach((sec) => { const open = sec.dataset.sec === openGroup; $(".nav-subs", sec).hidden = !open; $(".sec-btn", sec).setAttribute("aria-expanded", String(open)); });
+  $$("[data-sub]").forEach((a) => { const on = a.dataset.sub === s; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
 
 // ---------- profile menu (same as Finance): my name, preferences, install, feedback, sign out ----------
@@ -215,12 +297,11 @@ async function route() {
   const subs = visibleSubs(group);
   const sub = subs.find(([id]) => id === parts[1]) || subs[0];
   if (sub) app.subs[group.id] = sub[0];
-  $$("[data-group]").forEach((a) => {
-    a.setAttribute("aria-current", a.dataset.group === group.id ? "page" : "false");
-    const g = GROUPS.find((x) => x.id === a.dataset.group), vs = visibleSubs(g);
-    a.href = "#/" + g.id + (vs.length ? "/" + (app.subs[g.id] || vs[0][0]) : "");
-  });
-  $("#page-title").textContent = sub ? t(sub[1]) : t(group.key);
+  syncNav(group.id, sub ? `${group.id}/${sub[0]}` : null);
+  const ch = app.church();
+  $("#page-title").textContent = (sub ? t(sub[1]) : t(group.key)) + (ch ? " · " + ch.name : "");
+  $("#crumb").textContent = sub ? t(group.key) + " › " + t(sub[1]) : "";
+  document.title = (sub ? t(sub[1]) : t(group.key)) + " · " + t("appShort");
   setHTML($("#subnav"), subs.length ? html`<nav class="pills" aria-label="${t("subMenu")}">${subs.map(([id, key, rel]) =>
     html`<a class="pill" href="#/${group.id}/${id}" aria-current="${sub && id === sub[0] ? "page" : "false"}">${t(key)}${rel > 1 ? html`<span class="muted small">· ${t("releaseShort", { n: rel })}</span>` : ""}</a>`)}</nav>` : "");
   const key = sub ? `${group.id}/${sub[0]}` : group.id;
@@ -250,6 +331,7 @@ export function applyLogos() {
   const dark = isDark();
   $$("[data-logo]").forEach((img) => { img.src = `assets/${img.dataset.logo === "full" ? "logo" : "emblem"}-${img.closest(".login-card") || !dark ? "navy" : "white"}.png`; });
 }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { applyLogos(); });
 
 boot();
 

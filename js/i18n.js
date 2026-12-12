@@ -7,6 +7,7 @@ const own = {
     practiceBar: "Modo práctica: datos de ejemplo, nada se guarda.", practiceAs: "Ver como", practiceLeave: "Salir de práctica",
     practiceStart: "Probar con datos de ejemplo", practiceHelp: "¿Solo quiere conocer la app? Pruébela sin iniciar sesión: nada de lo que haga se guarda.",
     prLocal: "Secretario local", prEnc: "Encargado local", prSociety: "Secretaria de sociedad", prZone: "Secretario de zona", prMaster: "Administrador general",
+    toggleMenu: "Mostrar u ocultar el menú", toDay: "Cambiar a día", toNight: "Cambiar a noche", usa: "Estados Unidos", more: "Más", gServicesShort: "Cultos",
     // account menu
     profileMenu: "Mi perfil y preferencias", myProfile: "Mi nombre", preferences: "Preferencias", appearance: "Apariencia", screenColor: "Color de la pantalla",
     themeAuto: "Automática", themeLight: "Día", themeDark: "Noche", accent_blue: "Azul", accent_green: "Verde", accent_purple: "Morado",
@@ -79,6 +80,7 @@ const own = {
     practiceBar: "Practice mode: sample data, nothing is saved.", practiceAs: "View as", practiceLeave: "Leave practice",
     practiceStart: "Try it with sample data", practiceHelp: "Just want to see the app? Try it without signing in: nothing you do is saved.",
     prLocal: "Local secretary", prEnc: "Local Encargado", prSociety: "Society secretary", prZone: "Zone secretary", prMaster: "General administrator",
+    toggleMenu: "Show or hide the menu", toDay: "Switch to day", toNight: "Switch to night", usa: "United States", more: "More", gServicesShort: "Services",
     // account menu
     profileMenu: "My profile and preferences", myProfile: "My name", preferences: "Preferences", appearance: "Appearance", screenColor: "Screen colour",
     themeAuto: "Automatic", themeLight: "Day", themeDark: "Night", accent_blue: "Blue", accent_green: "Green", accent_purple: "Purple",
