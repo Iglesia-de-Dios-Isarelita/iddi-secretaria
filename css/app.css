@@ -225,3 +225,13 @@ dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(3px);overflo
 .fb-item{align-items:flex-start!important}.fb-item .grow{flex:1;min-width:0}.pre{white-space:pre-wrap;margin:6px 0}
 @media (max-width:520px){.fb-kinds{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:860px){.profile-btn .pname{display:none}.profile-btn{padding:4px 8px 4px 4px}}
+
+/* practice mode */
+.practice-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 14px;margin-bottom:14px;border-radius:16px;background:#FEF3C7;color:#78350F;font-size:14px;font-weight:600;border:1px solid #FCD34D}
+.practice-bar span{flex:1 1 220px}
+.practice-as{display:flex;align-items:center;gap:8px;font-weight:600}.practice-as span{flex:none}
+.practice-as select{min-height:40px;border-radius:10px;border:1px solid #FCD34D;background:#FFFBEB;color:#78350F;font:inherit;padding:0 10px}
+:root[data-theme=dark] .practice-bar{background:#3B2A06;color:#FDE68A;border-color:#92400E}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .practice-bar{background:#3B2A06;color:#FDE68A;border-color:#92400E}}
+.practice-cta{display:grid;gap:8px;justify-items:center;margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.practice-cta p{margin:0;max-width:34ch}

@@ -28,4 +28,5 @@ The robot is a Content manager, so removed files go to the Shared drive's trash 
 
 ## Run and test
 - Static site, no build step: `python3 -m http.server 8080`.
-- Browser test with a stand-in database: `NODE_PATH=$(npm root -g) node tests/ui.test.mjs`.
+- Browser test with the practice database (js/practice-db.js): `NODE_PATH=$(npm root -g) node tests/ui.test.mjs`.
+- Practice mode for testers: https://iddi-secretaria.vercel.app/?practica=1 (sample data in the browser only, nothing saved).

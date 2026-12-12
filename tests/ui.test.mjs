@@ -1,4 +1,4 @@
-// Browser test with a stand-in database (tests/mock-supabase.js). Run: NODE_PATH=$(npm root -g) node tests/ui.test.mjs
+// Browser test with a stand-in database (js/practice-db.js). Run: NODE_PATH=$(npm root -g) node tests/ui.test.mjs
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url); const { chromium } = require("playwright");
@@ -7,7 +7,7 @@ const headers = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, "v
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split("?")[0]); if (p === "/") p = "/index.html"; const f = path.join(root, p); if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { ...headers, "Content-Type": mime[path.extname(f)] || "application/octet-stream" }); r.end(fs.readFileSync(f)); });
 await new Promise((ok) => srv.listen(0, ok)); const base = `http://localhost:${srv.address().port}`;
-const mock = fs.readFileSync(path.join(root, "tests/mock-supabase.js"), "utf8");
+const mock = fs.readFileSync(path.join(root, "js/practice-db.js"), "utf8");
 const results = []; const check = (name, ok, extra = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${extra}`); };
 const browser = await chromium.launch({ executablePath: fs.existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined });
 
@@ -173,6 +173,25 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("phone: no sideways scroll", !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2)));
   await page.screenshot({ path: "/tmp/r1-phone.png" });
   check("phone: no errors", !errors.length, errors.join(" | ")); }
+
+// 8 practice mode: no sign-in, sample data, never calls the real database
+{ const { page, errors } = await open("out=1"); await page.waitForSelector("#practice-btn");
+  let external = 0; page.on("request", (r) => { if (/supabase\.co|cdn\.jsdelivr/.test(r.url())) external++; });
+  await page.click("#practice-btn"); await page.waitForSelector(".practice-bar");
+  check("practice opens from the sign-in screen", (await page.textContent(".practice-bar")).includes("práctica"));
+  await page.goto(base + "/?practica=1&role=local#/personas/miembros"); await page.waitForSelector("#tbl table");
+  const n = await page.locator("#tbl tbody tr").count();
+  check("practice has a full church of sample members", n >= 20, `(${n})`);
+  await page.selectOption("#practice-role", "zone"); await page.waitForSelector("#church-pick");
+  check("practice: switch to zone secretary, sees 5 churches", (await page.locator("#church-pick option").count()) === 5);
+  await page.click('[data-group="personas"]'); await page.click('#subnav a[href$="directorio"]'); await page.waitForSelector("#res");
+  await page.selectOption("select[name=subtype]", "juvenil"); await page.waitForFunction(() => document.querySelectorAll("#res li, #res tr").length >= 4);
+  check("practice: directory lists the zone's youth secretaries", true);
+  check("practice never contacts the real database", external === 0, `(${external})`);
+  await page.click("#leave-practice"); await page.waitForURL((u) => !u.search.includes("practica"));
+  await page.waitForTimeout(800);
+  check("leaving practice ends it", !(await page.locator(".practice-bar").count()) && !(await page.evaluate(() => sessionStorage.getItem("iddi.sec.practice"))));
+  check("practice: no errors", !errors.length, errors.join(" | ")); }
 
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;

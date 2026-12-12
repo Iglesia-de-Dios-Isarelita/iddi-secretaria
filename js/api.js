@@ -3,7 +3,14 @@ import { safeFileName } from "./util.js";
 
 // Every call goes through the signed-in person's session, so the database rules decide what comes back
 // and what can be saved. Nothing here is trusted to enforce permissions.
-const { createClient } = await import(SUPABASE_JS);
+// Practice mode: sample data kept in this tab only (js/practice-db.js); nothing reaches the real database or Drive.
+const QS = new URLSearchParams(location.search);
+export const PRACTICE = (() => { try { const on = QS.has("practica") || sessionStorage.getItem("iddi.sec.practice") === "1"; if (on) sessionStorage.setItem("iddi.sec.practice", "1"); return on; } catch (e) { return QS.has("practica"); } })();
+export const practiceRole = () => QS.get("role") || "local";
+export function startPractice(role = "local") { try { sessionStorage.setItem("iddi.sec.practice", "1"); } catch (e) { /* ignore */ } location.href = location.pathname + "?practica=1&role=" + role + "#/inicio"; }
+export function leavePractice() { try { sessionStorage.removeItem("iddi.sec.practice"); } catch (e) { /* ignore */ } location.href = location.pathname; }
+if (PRACTICE) window.__PRACTICE = true;
+const { createClient } = await import(PRACTICE ? "./practice-db.js" : SUPABASE_JS);
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
@@ -16,7 +23,7 @@ export const auth = {
   session: async () => must(await sb.auth.getSession()).session,
   onChange: (cb) => sb.auth.onAuthStateChange((event, session) => cb(event, session)),
   signIn: () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + (location.pathname === "/" ? "" : location.pathname), queryParams: { prompt: "select_account" } } }),
-  signOut: () => sb.auth.signOut(),
+  signOut: () => (PRACTICE ? leavePractice() : sb.auth.signOut()),
 };
 
 // ---- who is signed in, and the church structure ----
@@ -51,7 +58,9 @@ async function driveCall(action, init) {
   return r;
 }
 /** purpose: "photo" | "person_document" | "org_document". Returns the new file's id. */
+const practiceFiles = new Map();
 export async function fileUpload(purpose, { person = null, org = null }, file) {
+  if (PRACTICE) { const id = crypto.randomUUID(); practiceFiles.set(id, URL.createObjectURL(file)); return id; }
   const form = new FormData();
   form.append("purpose", purpose); if (person) form.append("person", person); if (org) form.append("org", org);
   form.append("file", file, safeFileName(file.name));
@@ -60,11 +69,12 @@ export async function fileUpload(purpose, { person = null, org = null }, file) {
 const opened = new Map();
 /** A short-lived address for showing or downloading a file in this browser tab. */
 export async function fileUrl(id) {
+  if (PRACTICE) return practiceFiles.get(id) || "";
   if (opened.has(id)) return opened.get(id);
   const blob = await (await fetch(`${DRIVE_FN}?action=open&id=${encodeURIComponent(id)}`, { headers: await driveHeaders() }).then((r) => { if (!r.ok) throw new Error("Not found"); return r; })).blob();
   const url = URL.createObjectURL(blob); opened.set(id, url); return url;
 }
-export const fileRemove = async (id) => { await driveCall("remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); opened.delete(id); };
+export const fileRemove = async (id) => { if (PRACTICE) { practiceFiles.delete(id); return; } await driveCall("remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); opened.delete(id); };
 export const filesList = (person, org) => rpc("files_list", { p_person: person || null, p_org: org || null });
 
 export async function photoUpload(_churchId, personId, file) {

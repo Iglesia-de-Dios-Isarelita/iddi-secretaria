@@ -92,6 +92,7 @@ function topTitle() {
   return `${p.title === "otro" ? p.custom_title : t("pos_" + p.title)} · ${p.org_name}`;
 }
 
+const PRACTICE_ROLES = [["local", "prLocal"], ["enc", "prEnc"], ["society", "prSociety"], ["zone", "prZone"], ["master", "prMaster"]];
 function renderShell() {
   const person = app.ctx.person;
   const name = person ? app.fullName(person) : app.ctx.email;
@@ -105,6 +106,9 @@ function renderShell() {
         <nav class="nav">${groupLinks}</nav>
       </aside>
       <div class="content">
+        ${api.PRACTICE ? html`<div class="practice-bar" role="status"><span>${t("practiceBar")}</span>
+          <label class="practice-as"><span>${t("practiceAs")}</span><select id="practice-role">${raw(PRACTICE_ROLES.map(([v, k]) => `<option value="${v}"${v === api.practiceRole() ? " selected" : ""}>${esc(t(k))}</option>`).join(""))}</select></label>
+          <button type="button" class="soft" id="leave-practice">${t("practiceLeave")}</button></div>` : ""}
         <header class="topbar">
           <div>${person ? html`<p class="greet">${t("greeting", { who: t(person.sex === "F" ? "hermana" : "hermano"), name })}</p>` : ""}<h1 id="page-title">${t("gHome")}</h1></div>
           <div class="tools">
@@ -121,6 +125,8 @@ function renderShell() {
   wireInstall(root);
   const pick = $("#church-pick"); if (pick) pick.addEventListener("change", () => app.setChurch(pick.value));
   wireProfile();
+  const lp = $("#leave-practice"); if (lp) lp.addEventListener("click", () => api.leavePractice());
+  const pr = $("#practice-role"); if (pr) pr.addEventListener("change", () => api.startPractice(pr.value));
 }
 
 // ---------- profile menu (same as Finance): my name, preferences, install, feedback, sign out ----------
