@@ -52,7 +52,7 @@
       ]
     }
   ],
-  "rewrites": [
+  "redirects": [
     {
       "source": "/",
       "has": [
@@ -61,7 +61,8 @@
           "value": "iddi-congregacion.vercel.app"
         }
       ],
-      "destination": "/congregacion/index.html"
+      "destination": "/congregacion/",
+      "permanent": false
     }
   ]
 }
