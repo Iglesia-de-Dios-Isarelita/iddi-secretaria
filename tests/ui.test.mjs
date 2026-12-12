@@ -96,8 +96,8 @@ check("secretary sees the board read-only", (await page.locator("[data-assign]")
 await page.click('#subnav a[href$="directorio"]'); await page.waitForSelector("#res");
 await page.selectOption("select[name=subtype]", "juvenil"); await page.waitForFunction(() => document.querySelector("#res").textContent.includes("juvenil@"));
 check("directory finds the Juvenil secretary", true);
-await page.click('.side [data-group="cultos"]'); await page.waitForSelector(".soon");
-check("later sections say which release brings them", (await page.textContent(".soon")).includes("entrega 3"));
+await page.click('.side [data-group="correspondencia"]'); await page.waitForSelector(".soon");
+check("later sections say which release brings them", (await page.textContent(".soon")).includes("entrega 4"));
 // profile menu: name, preferences, feedback
 await page.click("#profile-btn"); await page.waitForSelector("#profile-pop:not([hidden])");
 check("profile menu shows name, email and position", (await page.textContent(".pp-head")).includes("Salomón Hernández") && (await page.textContent(".pp-head")).includes("me@iddioakland.org"));
@@ -239,6 +239,41 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   const imp = (await calls(page, "import"))[0];
   check("Excel dates become real dates", imp.p_rows[0].birth_date === "1975-06-30");
   check("excel run: no errors", !errors.length, errors.join(" | ")); }
+
+// 11 release 3: services, meetings, baptisms and presentations
+{ const { page, errors } = await open("role=local", "#/cultos/cultos"); await page.waitForSelector(".month-nav");
+  await page.click("#new"); await page.waitForSelector("dialog[open] #sf");
+  await page.selectOption("dialog select[name=preacher_person]", "__visit"); await page.fill("dialog input[name=preacher_name]", "Hno. Abel Torres");
+  await page.fill("dialog input[name=title]", "La gracia"); await page.selectOption("dialog select[name=topic]", "evangelismo");
+  for (const [g, n] of [["men", "10"], ["women", "12"], ["youth", "5"], ["children", "4"], ["visitors", "2"]]) await page.fill(`dialog input[name=${g}]`, n);
+  check("attendance total adds itself up", (await page.textContent("dialog #tot")) === "33");
+  await page.click("dialog [type=submit]");
+  check("the first Bible citation is required", await page.isVisible("dialog[open] #sf"));
+  await page.fill("dialog [data-cite] input[name=ref]", "Efesios 2:8"); await page.click("dialog #add-cite"); await page.locator("dialog [data-cite]").nth(1).locator("input[name=ref]").fill("Tito 2:11");
+  await page.click("dialog [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const sv = (await calls(page, "service"))[0];
+  check("service saved with visiting preacher, topic, groups and two citations", sv.preacher_name === "Hno. Abel Torres" && !sv.preacher_person && sv.topic === "evangelismo" && sv.men === 10 && sv.citations.length === 2 && sv.citations[1].reference === "Tito 2:11");
+  await page.waitForSelector("#tbl tr[data-id]"); check("the service appears in this month's list", (await page.textContent("#tbl")).includes("La gracia"));
+  await page.goto(base + "/?role=local#/cultos/reuniones"); await page.waitForSelector("#new");
+  await page.click("#new"); await page.fill("dialog input[name=title]", "Junta de directiva"); await page.selectOption("dialog select[name=repeat]", "weekly");
+  const d0 = new Date(); d0.setDate(d0.getDate() - 14); const iso0 = d0.toISOString().slice(0, 10);
+  await page.fill("dialog input[name=first_date]", iso0); await page.click("dialog [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  await page.waitForSelector("[data-att]");
+  check("a weekly meeting repeats in the list", (await page.locator(".mt-row", { hasText: "Junta de directiva" }).count()) >= 4);
+  await page.locator("[data-att]").first().click(); await page.waitForSelector("dialog[open] #af");
+  await page.click("dialog #all"); await page.fill("dialog input[name=visitors]", "2"); await page.click("dialog #af [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const at = (await calls(page, "attendance"))[0];
+  check("attendance saved with everyone and the visitors", at.p_present.length >= 5 && at.p_visitors === 2);
+  await page.goto(base + "/?role=local#/cultos/ceremonias"); await page.waitForSelector("#new-b");
+  await page.click("#new-b"); await page.selectOption("dialog select[name=person_id]", "p-luis"); await page.fill("dialog input[name=place]", "Río"); await page.click("dialog #cf [type=submit]");
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("baptism recorded", (await calls(page, "ceremony")).some((c) => c.kind === "bautismo" && c.person_id === "p-luis"));
+  await page.goto(base + "/?role=local#/cultos/calendario"); await page.waitForSelector(".soon");
+  check("preaching calendar waits for the Obreros app", (await page.textContent(".soon")).includes("Obreros"));
+  check("release 3 run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("role=society", "#/cultos/cultos"); await page.waitForSelector("#view .empty, #view .card");
+  check("society secretary: no services screen without a church", true);
+  check("society run: no errors", !errors.length, errors.join(" | ")); }
 
 // 8 practice mode: no sign-in, sample data, never calls the real database
 { const { page, errors } = await open("out=1"); await page.waitForSelector("#practice-btn");

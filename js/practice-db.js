@@ -127,8 +127,67 @@ if (window.__PRACTICE) {
 const whatOf = (r) => r.entity === "person" || r.entity === "membership" ? name(r.entity_id) : r.entity === "position" ? (() => { const p = positions.find((x) => x.id === r.entity_id); return p ? t2(p.title) + " · " + name(p.person_id) : null; })() : r.entity === "access" ? r.details.person_name || null : null;
 const t2 = (x) => ({ encargado: "Encargado", suplente: "Suplente", secretario: "Secretario", tesorero: "Tesorero", lider: "Líder", otro: "Otro" }[x] || x);
 const grants = [];
+// release 3: services, meetings, ceremonies
+const services = [], meetings = [], attendanceRows = [], meetingNotes = [], ceremonies = [];
+const isoD = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+const dAdd = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoD(d); };
+if (window.__PRACTICE) {
+  const sat = (k) => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 1) % 7) - 7 * k); return isoD(d); };
+  const S = [["La fe que vence", "puntos_de_fe", "p-dan", ["Hebreos 11:1", "1 Juan 5:4"]], ["El sembrador", "parabolas", "p-me", ["Mateo 13:3-9"]], ["Las setenta semanas", "profetico", "p-dan", ["Daniel 9:24-27"]],
+    ["Id y predicad", "evangelismo", null, ["Marcos 16:15", "Romanos 10:14"]], ["El buen samaritano", "parabolas", "p-dan", ["Lucas 10:25-37"]], ["El día del Señor", "puntos_de_fe", "p-me", ["Éxodo 20:8-11", "Isaías 58:13"]]];
+  S.forEach(([title, topic, pr, refs], k) => services.push({ id: "sv-" + k, church_id: "o-oak", service_date: sat(k), service_time: "10:00:00", service_type: "sabado", preacher_person: pr, preacher_name: pr ? null : "Hno. Joel Navarro (Lodi)",
+    title, topic, men: 14 + k % 3, women: 18 + (k * 2) % 5, youth: 9 + k % 4, children: 7 + k % 3, visitors: k % 3, notes: null, presentation_file: null, presentation_link: null, citations: refs.map((r) => ({ reference: r, comment: null })) }));
+  meetings.push({ id: "mt-1", organization_id: "o-oak", title: "Junta de directiva", kind: "directiva", first_date: dAdd(-30), start_time: "19:00:00", place: "Salón de la iglesia", repeat: "biweekly", until: null, notes: null },
+    { id: "mt-2", organization_id: "s-oakland-juvenil", title: "Ensayo del coro juvenil", kind: "sociedad", first_date: dAdd(-20), start_time: "18:00:00", place: "Iglesia", repeat: "weekly", until: null, notes: null },
+    { id: "mt-3", organization_id: "o-zsw", title: "Reunión de secretarios de zona", kind: "zona", first_date: dAdd(9), start_time: "10:00:00", place: "Iglesia de Lodi", repeat: "none", until: null, notes: null });
+  ceremonies.push({ id: "cr-1", church_id: "o-oak", kind: "bautismo", ceremony_date: dAdd(-40), person_id: "p-luis", officiant: "Hno. Daniel Pérez", place: "Río Russian", parents: null, notes: null },
+    { id: "cr-2", church_id: "o-oak", kind: "presentacion", ceremony_date: dAdd(-12), person_id: people.find((p) => p.first_name === "Isaac").id, officiant: "Hno. Daniel Pérez", place: "Iglesia de Oakland", parents: "Jonathan y Karla Flores", notes: null });
+}
+const occurrences = (m, from, to) => { const out = []; let d = new Date(m.first_date + "T12:00:00"); const end = new Date((m.until && m.until < to ? m.until : to) + "T12:00:00");
+  for (let i = 0; i < 400 && d <= end; i++) { const s = isoD(d); if (s >= from) out.push(s); if (m.repeat === "none") break; if (m.repeat === "monthly") d.setMonth(d.getMonth() + 1); else d.setDate(d.getDate() + (m.repeat === "weekly" ? 7 : 14)); } return out; };
+const ancestorsOf = (oid) => { const out = []; let o = orgs.find((x) => x.id === oid); while (o) { out.push(o.id); o = orgs.find((x) => x.id === o.parent_id); } return out; };
+const canWriteOrg = (oid) => managed.has(oid) || (role === "society" && oid === "s-oakland-juvenil");
 const blocked = new Map();
 const RPC = {
+  services_list: (a) => { const sc = new Set(desc(a.p_org)); return ok(services.filter((x) => sc.has(x.church_id) && x.service_date >= a.p_from && x.service_date <= a.p_to)
+    .sort((x, y) => y.service_date.localeCompare(x.service_date)).map((x) => ({ ...x, church: (orgs.find((o) => o.id === x.church_id) || {}).name, preacher: x.preacher_person ? name(x.preacher_person) : x.preacher_name, total: x.men + x.women + x.youth + x.children + x.visitors }))); },
+  service_save: (a) => { const p = a.p; window.__MOCK.calls.push(["service", p]);
+    if (!(p.citations || []).length || !p.citations[0].reference) return err("Enter at least the first Bible citation");
+    if (!p.preacher_person && !p.preacher_name) return err("Choose who preached");
+    const row = { ...p, church_id: p.church_id || (services.find((x) => x.id === p.id) || {}).church_id, preacher_name: p.preacher_person ? null : p.preacher_name, preacher_person: p.preacher_person || null };
+    if (!managed.has(row.church_id)) return err("Not allowed");
+    if (p.id) Object.assign(services.find((x) => x.id === p.id), row); else { row.id = id("sv"); services.push(row); }
+    logIt(p.id ? "service_update" : "service_add", "organization", row.church_id, {}, row.church_id); return ok(row.id || p.id); },
+  service_delete: (a) => { if (!a.p_reason) return err("Enter the reason"); services.splice(services.findIndex((x) => x.id === a.p_id), 1); return ok(null); },
+  meetings_list: (a) => { const mine = new Set([...desc(a.p_org), ...ancestorsOf(a.p_org)]); const out = [];
+    for (const m of meetings.filter((x) => !x.cancelled && mine.has(x.organization_id))) for (const d of occurrences(m, a.p_from, a.p_to)) {
+      const present = attendanceRows.filter((r) => r.meeting_id === m.id && r.occurrence === d).length, n = meetingNotes.find((r) => r.meeting_id === m.id && r.occurrence === d);
+      out.push({ meeting_id: m.id, occurrence: d, title: m.title, kind: m.kind, start_time: m.start_time, place: m.place, repeat: m.repeat, until: m.until, notes: m.notes, organization_id: m.organization_id,
+        org_name: (orgs.find((o) => o.id === m.organization_id) || {}).name, present, visitors: n ? n.visitors : 0, can_edit: canWriteOrg(m.organization_id) }); }
+    return ok(out.sort((x, y) => x.occurrence.localeCompare(y.occurrence))); },
+  meeting_save: (a) => { const p = a.p; window.__MOCK.calls.push(["meeting", p]); const org = p.id ? meetings.find((x) => x.id === p.id).organization_id : p.organization_id;
+    if (!canWriteOrg(org)) return err("Not allowed"); if (!p.title || !p.first_date) return err("Enter the name and the date");
+    if (p.id) Object.assign(meetings.find((x) => x.id === p.id), { ...p, organization_id: org, until: p.repeat === "none" ? null : p.until || null }); else meetings.push({ ...p, id: id("mt"), until: p.repeat === "none" ? null : p.until || null });
+    return ok("mt"); },
+  meeting_cancel: (a) => { meetings.find((x) => x.id === a.p_id).cancelled = true; return ok(null); },
+  meeting_people: (a) => { const m = meetings.find((x) => x.id === a.p_id); const o = orgs.find((x) => x.id === m.organization_id);
+    const list = o.kind === "church" ? people.filter((p) => p.church_id === o.id && p.status === "active") : o.kind === "society" ? people.filter((p) => memberships.some((x) => x.person_id === p.id && x.organization_id === o.id))
+      : people.filter((p) => positions.some((x) => x.person_id === p.id && !x.end_date && desc(o.id).includes(x.organization_id)));
+    return ok(list.map((p) => ({ person_id: p.id, name: p.first_name + " " + p.last_name, church: (orgs.find((x) => x.id === p.church_id) || {}).name, present: attendanceRows.some((r) => r.meeting_id === m.id && r.occurrence === a.p_occurrence && r.person_id === p.id) }))); },
+  meeting_attendance_set: (a) => { window.__MOCK.calls.push(["attendance", a]); if (a.p_occurrence > dAdd(0)) return err("Take attendance on the day or after");
+    for (let i = attendanceRows.length - 1; i >= 0; i--) if (attendanceRows[i].meeting_id === a.p_id && attendanceRows[i].occurrence === a.p_occurrence) attendanceRows.splice(i, 1);
+    a.p_present.forEach((pid) => attendanceRows.push({ meeting_id: a.p_id, occurrence: a.p_occurrence, person_id: pid }));
+    const n = meetingNotes.find((r) => r.meeting_id === a.p_id && r.occurrence === a.p_occurrence); if (n) Object.assign(n, { visitors: a.p_visitors, notes: a.p_notes }); else meetingNotes.push({ meeting_id: a.p_id, occurrence: a.p_occurrence, visitors: a.p_visitors, notes: a.p_notes });
+    return ok(null); },
+  meeting_notes_get: (a) => ok(meetingNotes.find((r) => r.meeting_id === a.p_id && r.occurrence === a.p_occurrence) || null),
+  ceremonies_list: (a) => { const sc = new Set(desc(a.p_org)); return ok(ceremonies.filter((c) => sc.has(c.church_id) && (!a.p_year || +c.ceremony_date.slice(0, 4) === a.p_year)).sort((x, y) => y.ceremony_date.localeCompare(x.ceremony_date))
+    .map((c) => ({ ...c, person: name(c.person_id), church: (orgs.find((o) => o.id === c.church_id) || {}).name }))); },
+  ceremony_save: (a) => { const p = a.p; window.__MOCK.calls.push(["ceremony", p]); const per = people.find((x) => x.id === p.person_id); if (!per || !managed.has(per.church_id)) return err("Not allowed");
+    if (p.id) Object.assign(ceremonies.find((x) => x.id === p.id), p); else ceremonies.push({ ...p, id: id("cr"), church_id: per.church_id });
+    if (p.kind === "bautismo") { per.baptism_date = p.ceremony_date; per.baptism_place = p.place || per.baptism_place; } else per.presentation_date = p.ceremony_date;
+    return ok("cr"); },
+  week_activity: (a) => ok({ meetings: RPC.meetings_list({ p_org: a.p_church, p_from: dAdd(0), p_to: dAdd(7) }).data.map((m) => ({ title: m.title, date: m.occurrence, time: m.start_time, org: m.org_name, id: m.meeting_id })),
+    last_service: (() => { const s = RPC.services_list({ p_org: a.p_church, p_from: dAdd(-14), p_to: dAdd(0) }).data[0]; return s ? { date: s.service_date, title: s.title, preacher: s.preacher, total: s.total } : null; })() }),
   people_import: (a) => { window.__MOCK.calls.push(["import", a]); if (!managed.has(a.p_church)) return err("Not allowed");
     let created = 0, skipped = 0; const errors = [];
     for (const r of a.p_rows) {

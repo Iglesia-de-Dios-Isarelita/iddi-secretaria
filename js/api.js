@@ -125,3 +125,17 @@ export const settingsDomain = (domain, active) => rpc("settings_domain", { p_dom
 export const settingsAdmin = (email, on) => rpc("settings_admin", { p_email: email, p_on: on });
 export const peopleImport = (church, rows) => rpc("people_import", { p_church: church, p_rows: rows });
 export const personPositions = async (personId) => must(await sb.from("positions").select("id,organization_id,title,custom_title,start_date,end_date,end_reason").eq("person_id", personId));
+
+// ---- release 3: services, meetings, ceremonies ----
+export const serviceSave = (p) => rpc("service_save", { p });
+export const serviceDelete = (id, reason) => rpc("service_delete", { p_id: id, p_reason: reason });
+export const servicesList = (org, from, to) => rpc("services_list", { p_org: org, p_from: from, p_to: to });
+export const meetingSave = (p) => rpc("meeting_save", { p });
+export const meetingCancel = (id, reason) => rpc("meeting_cancel", { p_id: id, p_reason: reason || null });
+export const meetingsList = (org, from, to) => rpc("meetings_list", { p_org: org, p_from: from, p_to: to });
+export const meetingPeople = (id, occ) => rpc("meeting_people", { p_id: id, p_occurrence: occ });
+export const meetingAttendanceSet = (id, occ, present, visitors, notes) => rpc("meeting_attendance_set", { p_id: id, p_occurrence: occ, p_present: present, p_visitors: visitors, p_notes: notes || null });
+export const meetingNotesGet = (id, occ) => rpc("meeting_notes_get", { p_id: id, p_occurrence: occ });
+export const ceremonySave = (p) => rpc("ceremony_save", { p });
+export const ceremoniesList = (org, year) => rpc("ceremonies_list", { p_org: org, p_year: year || null });
+export const weekActivity = (church) => rpc("week_activity", { p_church: church });

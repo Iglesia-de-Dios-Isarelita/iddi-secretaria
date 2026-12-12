@@ -78,7 +78,8 @@ export function friendlyError(err, tr) {
   const m = (err && (err.message || err.error_description)) || "";
   const known = [
     ["This email domain is not approved", "errDomain"],
-    ["Your record is not set up yet", "errNoRecord"], ["Send at most 500 rows", "impTooMany"], ["You cannot block yourself", "errBlockSelf"], ["Only the zone or a higher level can block", "errBlockLevel"],
+    ["Your record is not set up yet", "errNoRecord"], ["Enter at least the first Bible citation", "errCitation"], ["Record a service after it happens", "errServiceFuture"],
+    ["Choose who preached", "errPreacher2"], ["The end date is before the first date", "errUntil"], ["Take attendance on the day or after", "errAfterDay"], ["Send at most 500 rows", "impTooMany"], ["You cannot block yourself", "errBlockSelf"], ["Only the zone or a higher level can block", "errBlockLevel"],
     ["needs a church email first", "errNeedsEmail"], ["already has that access", "errHasAccess"], ["Choose the app and the kind of access", "errAppRole"], ["Choose the kind of access", "errAppRole"],
     ["This account has been blocked", "errBlocked"], ["Enter a domain like", "errDomain2"], ["Enter a valid email", "errEmail"], ["You cannot remove yourself", "errRemoveSelf"], ["Too many messages", "errTooMany"],
     ["has not been invited", "signInNotApproved"],

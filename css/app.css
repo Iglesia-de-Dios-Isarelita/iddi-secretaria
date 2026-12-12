@@ -328,3 +328,19 @@ a.person{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:
 .imp-table table{font-size:13px}.imp-table th{position:sticky;top:0;background:var(--bg)}
 .bad-row td{color:var(--bad)}
 @media (max-width:640px){.kv{grid-template-columns:1fr;gap:2px}}
+/* release 3 */
+.month-nav{display:flex;align-items:center;gap:10px}.month-nav strong{display:inline-block;min-width:150px;text-align:center}.month-nav strong::first-letter{text-transform:uppercase}
+.kpi-text{font-size:20px!important}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;border:0;margin:0;padding:0}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.att-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:end}
+.att-total{display:grid;place-items:center;border-radius:14px;background:var(--blue-soft);color:var(--blue-ink);padding:8px;min-height:64px}.att-total span{font-size:12px}.att-total strong{font-size:24px;font-family:var(--font-head)}
+.cite-row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.cite-row .field{flex:1 1 180px}
+.mt-row{align-items:center!important}.mt-date{flex:none;width:52px;height:52px;border-radius:14px;background:var(--blue-soft);color:var(--blue-ink);display:grid;place-items:center;align-content:center;line-height:1.05}
+.mt-date strong{font-size:20px;font-family:var(--font-head)}.mt-date small{font-size:11px;text-transform:uppercase}
+.check-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:340px;overflow:auto;padding:2px}
+.check-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);cursor:pointer;min-height:44px}.check-row small{margin-left:auto}
+.check-row:has(input:checked){border-color:var(--blue);background:var(--blue-soft)}
+@media (max-width:640px){.grid2{grid-template-columns:1fr}.att-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+legend{padding:0;font-weight:600}

@@ -6,6 +6,7 @@ import { html, setHTML, fmtDateTime } from "../util.js";
 import { empty } from "../ui.js";
 import * as api from "../api.js";
 import { historyList } from "./history.js";
+import { fmtDay, fmtTime } from "../dates.js";
 
 const dayFmt = () => new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" });
 export async function render(view, app) {
@@ -17,7 +18,7 @@ export async function render(view, app) {
       <p class="note">${t("societyHomeNote")}</p>`);
   }
   const canEdit = app.canEdit(churchId);
-  const [people, held, sugg, notes, sum] = await Promise.all([api.people(churchId), api.directory(null, churchId), api.suggestions(), api.notifications(), api.homeSummary(churchId)]);
+  const [people, held, sugg, notes, sum, week] = await Promise.all([api.people(churchId), api.directory(null, churchId), api.suggestions(), api.notifications(), api.homeSummary(churchId), api.weekActivity(churchId).catch(() => null)]);
   const active = people.filter((p) => p.status === "active");
   const youth = app.societiesOf(churchId).find((s) => s.subtype === "juvenil");
   const mem = youth ? await api.memberships(active.map((p) => p.id)) : [];
@@ -47,7 +48,9 @@ export async function render(view, app) {
         </ul>` : empty(t("allGood"))}</div>
       <div class="card glass"><h2>${t("thisWeek")}</h2>
         ${sum.birthdays.length ? html`<ul class="list">${sum.birthdays.map((b) => html`<li><span class="who"><strong>🎂 ${b.name}</strong><small>${dayFmt().format(new Date(b.date + "T12:00:00"))} · ${t("turnsAge", { n: b.age })}</small></span><a class="btn ghost" href="#/personas/miembros/${b.id}">${t("see")}</a></li>`)}</ul>` : html`<p class="muted">${t("noBirthdays")}</p>`}
-        <p class="note small">${t("weekComing")}</p></div>
+        ${week && week.meetings.length ? html`<h3 class="sub-h">${t("sMeetings")}</h3><ul class="list">${week.meetings.map((x) => html`<li><span class="who"><strong>${x.title}</strong><small>${fmtDay(x.date, { weekday: "long", day: "numeric", month: "long" })}${x.time ? " · " + fmtTime(x.time) : ""} · ${x.org}</small></span><a class="btn ghost" href="#/cultos/reuniones">${t("see")}</a></li>`)}</ul>` : ""}
+        ${week && week.last_service ? html`<h3 class="sub-h">${t("lastService")}</h3><p><strong>${week.last_service.title || t("noTitle")}</strong> · ${week.last_service.preacher || ""}<br><small class="muted">${fmtDay(week.last_service.date, { weekday: "long", day: "numeric", month: "long" })} · ${t("presentN", { n: week.last_service.total })}</small></p>`
+          : canEdit ? html`<a class="btn soft" href="#/cultos/cultos">+ ${t("newService")}</a>` : ""}</div>
     </section>
     <section class="two">
       <div class="card glass"><h2>${t("noticesWord")}</h2>
