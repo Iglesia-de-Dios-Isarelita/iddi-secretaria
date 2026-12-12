@@ -96,8 +96,8 @@ check("secretary sees the board read-only", (await page.locator("[data-assign]")
 await page.click('#subnav a[href$="directorio"]'); await page.waitForSelector("#res");
 await page.selectOption("select[name=subtype]", "juvenil"); await page.waitForFunction(() => document.querySelector("#res").textContent.includes("juvenil@"));
 check("directory finds the Juvenil secretary", true);
-await page.click('.side [data-group="informes"]'); await page.click('#subnav a[href$="tendencias"]'); await page.waitForSelector(".soon");
-check("later sections say which release brings them", (await page.textContent(".soon")).includes("entrega 6"));
+await page.click('.side [data-group="informes"]'); await page.click('#subnav a[href$="portal"]'); await page.waitForSelector(".soon");
+check("later sections say which release brings them", (await page.textContent(".soon")).includes("entrega 5"));
 // profile menu: name, preferences, feedback
 await page.click("#profile-btn"); await page.waitForSelector("#profile-pop:not([hidden])");
 check("profile menu shows name, email and position", (await page.textContent(".pp-head")).includes("Salomón Hernández") && (await page.textContent(".pp-head")).includes("me@iddioakland.org"));
@@ -207,7 +207,7 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("master adds a church email domain", true);
   check("settings run: no errors", !errors.length, errors.join(" | ")); }
 { const { page } = await open("role=society", "#/inicio"); await page.waitForSelector(".kpis");
-  await page.click("#profile-btn"); check("society secretary has no Accesos link", (await page.locator(".pp-link").count()) === 0); }
+  await page.click("#profile-btn"); check("society secretary has no Accesos link", (await page.locator(".pp-link[href*=ajustes]").count()) === 0); }
 
 // 10 import from a spreadsheet, download and print
 { const { page, errors } = await open("role=local", "#/personas/miembros"); await page.waitForSelector("#tbl table");
@@ -328,6 +328,24 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.click("[data-tab=catalog]"); await page.waitForSelector("[data-item]");
   check("zone keeps its catalogue", (await page.locator("[data-item]").count()) === 2);
   check("release 4 zone run: no errors", !errors.length, errors.join(" | ")); }
+
+// 13 release 6: statistics and trends
+{ const { page, errors } = await open("practica=1&role=zone", "#/informes/estadisticas"); await page.waitForSelector("#view table");
+  const st = await page.textContent("#view");
+  check("zone statistics list every church with a total row", (await page.locator("#view tbody tr").count()) === 5 && (await page.isVisible("#view tfoot")));
+  check("churches without service records are flagged", st.includes("meses sin cultos registrados"));
+  await page.selectOption("#period", "custom"); await page.waitForSelector("#from");
+  check("custom dates appear for another period", await page.isVisible("#to"));
+  await page.goto(base + "/?practica=1&role=zone#/informes/tendencias"); await page.waitForSelector("svg.chart");
+  check("trends draw two single-axis charts with a hover label on each point", (await page.locator("svg.chart").count()) === 2 && (await page.locator("svg.chart .pt title").count()) === 12);
+  check("topic gaps per church are marked", (await page.locator(".gap-table .badge.warn").count()) > 0);
+  await page.selectOption("#months", "6"); await page.waitForFunction(() => document.querySelectorAll("svg.chart .bar").length === 6);
+  check("trend period can change to 6 months", true);
+  check("release 6 run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=local", "#/informes/estadisticas"); await page.waitForSelector("#view table");
+  check("local secretary sees only their church, no place picker", (await page.locator("#view tbody tr").count()) === 1 && !(await page.isVisible("#place")));
+  await page.click("#me-btn").catch(() => {}); 
+  check("release 6 local run: no errors", !errors.length, errors.join(" | ")); }
 
 // 8 practice mode: no sign-in, sample data, never calls the real database
 { const { page, errors } = await open("out=1"); await page.waitForSelector("#practice-btn");

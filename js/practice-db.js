@@ -137,6 +137,8 @@ if (window.__PRACTICE) {
     ["Id y predicad", "evangelismo", null, ["Marcos 16:15", "Romanos 10:14"]], ["El buen samaritano", "parabolas", "p-dan", ["Lucas 10:25-37"]], ["El día del Señor", "puntos_de_fe", "p-me", ["Éxodo 20:8-11", "Isaías 58:13"]]];
   S.forEach(([title, topic, pr, refs], k) => services.push({ id: "sv-" + k, church_id: "o-oak", service_date: sat(k), service_time: "10:00:00", service_type: "sabado", preacher_person: pr, preacher_name: pr ? null : "Hno. Joel Navarro (Lodi)",
     title, topic, men: 14 + k % 3, women: 18 + (k * 2) % 5, youth: 9 + k % 4, children: 7 + k % 3, visitors: k % 3, notes: null, presentation_file: null, presentation_link: null, citations: refs.map((r) => ({ reference: r, comment: null })) }));
+  [["Las bestias de Daniel 7", "profetico", 0], ["La segunda venida", "profetico", 1], ["El hijo pródigo", "parabolas", 2]].forEach(([title, topic, k]) => services.push({ id: "sv-l" + k, church_id: "o-lodi", service_date: sat(k), service_time: "10:00:00", service_type: "sabado",
+    preacher_person: null, preacher_name: "Hno. Joel Navarro", title, topic, men: 9, women: 11, youth: 6, children: 4, visitors: k, notes: null, presentation_file: null, presentation_link: null, citations: [{ reference: "Daniel 7:1", comment: null }] }));
   meetings.push({ id: "mt-1", organization_id: "o-oak", title: "Junta de directiva", kind: "directiva", first_date: dAdd(-30), start_time: "19:00:00", place: "Salón de la iglesia", repeat: "biweekly", until: null, notes: null },
     { id: "mt-2", organization_id: "s-oakland-juvenil", title: "Ensayo del coro juvenil", kind: "sociedad", first_date: dAdd(-20), start_time: "18:00:00", place: "Iglesia", repeat: "weekly", until: null, notes: null },
     { id: "mt-3", organization_id: "o-zsw", title: "Reunión de secretarios de zona", kind: "zona", first_date: dAdd(9), start_time: "10:00:00", place: "Iglesia de Lodi", repeat: "none", until: null, notes: null });
@@ -166,12 +168,33 @@ if (window.__PRACTICE) {
   litOrders.push({ id: "lo-1", number: "LIT-2026-0003", church_id: "o-oak", supplier_id: "o-zsw", status: "despachado", notes: null, supplier_note: "Enviado por correo", created_at: ago(9), updated_at: ago(2), created_name: "Salomón Hernández",
     lines: [{ name: "Lección de Escuela Sabática · 4º trimestre 2026", quantity: 30, price: 3.5 }] });
 }
+const TOPICS_P = ["profetico", "evangelismo", "puntos_de_fe", "parabolas"];
 const occurrences = (m, from, to) => { const out = []; let d = new Date(m.first_date + "T12:00:00"); const end = new Date((m.until && m.until < to ? m.until : to) + "T12:00:00");
   for (let i = 0; i < 400 && d <= end; i++) { const s = isoD(d); if (s >= from) out.push(s); if (m.repeat === "none") break; if (m.repeat === "monthly") d.setMonth(d.getMonth() + 1); else d.setDate(d.getDate() + (m.repeat === "weekly" ? 7 : 14)); } return out; };
 const ancestorsOf = (oid) => { const out = []; let o = orgs.find((x) => x.id === oid); while (o) { out.push(o.id); o = orgs.find((x) => x.id === o.parent_id); } return out; };
 const canWriteOrg = (oid) => managed.has(oid) || (role === "society" && oid === "s-oakland-juvenil");
 const blocked = new Map();
 const RPC = {
+  report_stats: (a) => { const ch = orgs.filter((o) => o.kind === "church" && desc(a.p_org).includes(o.id) && (managed.has(o.id)));
+    const mon = []; for (let d = a.p_from.slice(0, 7); d <= (a.p_to < dAdd(0) ? a.p_to : dAdd(0)).slice(0, 7); ) { mon.push(d); const x = new Date(d + "-15"); x.setMonth(x.getMonth() + 1); d = isoD(x).slice(0, 7); }
+    return ok(ch.map((c) => { const sv = services.filter((x) => x.church_id === c.id && x.service_date >= a.p_from && x.service_date <= a.p_to); const att = sv.reduce((s2, x) => s2 + x.men + x.women + x.youth + x.children + x.visitors, 0);
+      const months = new Set(sv.map((x) => x.service_date.slice(0, 7)));
+      return { church_id: c.id, church: c.name, zone: orgN(c.parent_id), members: people.filter((p) => p.church_id === c.id && p.status === "active").length, new_members: c.id === "o-oak" ? 2 : 0,
+        baptisms: ceremonies.filter((x) => x.church_id === c.id && x.kind === "bautismo" && x.ceremony_date >= a.p_from && x.ceremony_date <= a.p_to).length,
+        presentations: ceremonies.filter((x) => x.church_id === c.id && x.kind === "presentacion" && x.ceremony_date >= a.p_from && x.ceremony_date <= a.p_to).length,
+        services: sv.length, attendance: att, avg_attendance: sv.length ? Math.round(att / sv.length) : 0, visitors: sv.reduce((s2, x) => s2 + x.visitors, 0), meetings: c.id === "o-oak" ? 3 : 0,
+        circulars_pending: circTargets.filter((x) => x.church_id === c.id && !x.ack_at).length, last_service: services.filter((x) => x.church_id === c.id).map((x) => x.service_date).sort().pop() || null,
+        months_missing: mon.filter((m) => !months.has(m)).length, months: mon.length }; })); },
+  report_trends: (a) => { const ch = new Set(orgs.filter((o) => o.kind === "church" && desc(a.p_org).includes(o.id)).map((o) => o.id)); const out = [];
+    for (let i = a.p_months - 1; i >= 0; i--) { const x = new Date(); x.setDate(15); x.setMonth(x.getMonth() - i); const m = isoD(x).slice(0, 7); const sv = services.filter((s2) => ch.has(s2.church_id) && s2.service_date.startsWith(m));
+      const seed = (i * 7 + 3) % 5; const fake = !sv.length && i > 1 && window.__PRACTICE ? 3 + seed : 0;
+      out.push({ month: m + "-01", services: sv.length + fake, avg_attendance: sv.length ? Math.round(sv.reduce((s2, y) => s2 + y.men + y.women + y.youth + y.children + y.visitors, 0) / sv.length) : fake ? 44 + seed * 3 : 0,
+        visitors: sv.reduce((s2, y) => s2 + y.visitors, 0) + (fake ? seed : 0), baptisms: ceremonies.filter((c) => ch.has(c.church_id) && c.kind === "bautismo" && c.ceremony_date.startsWith(m)).length, new_members: fake ? seed % 2 : 0,
+        profetico: sv.filter((y) => y.topic === "profetico").length + (fake ? 1 : 0), evangelismo: sv.filter((y) => y.topic === "evangelismo").length + (fake && seed > 2 ? 1 : 0),
+        puntos_de_fe: sv.filter((y) => y.topic === "puntos_de_fe").length + (fake ? 1 : 0), parabolas: sv.filter((y) => y.topic === "parabolas").length + (fake ? seed % 2 : 0), sin_tema: sv.filter((y) => !y.topic).length }); }
+    return ok(out); },
+  report_topics: (a) => ok(orgs.filter((o) => o.kind === "church" && desc(a.p_org).includes(o.id)).map((c) => { const sv = services.filter((x) => x.church_id === c.id); const r = { church_id: c.id, church: c.name, zone: orgN(c.parent_id), services: sv.length };
+    TOPICS_P.forEach((k) => { const l = sv.filter((x) => x.topic === k); r[k] = l.length; r["last_" + k] = l.map((x) => x.service_date).sort().pop() || null; }); return r; })),
   library_list: (a) => ok(libDocs.filter((d) => !d.removed && seesOrg(d.organization_id) && (!a.p_category || d.category === a.p_category)
       && (!a.p_q || [d.title, d.number, d.description, d.session].join(" ").toLowerCase().includes(a.p_q.toLowerCase())))
     .sort((x, y) => y.published_on.localeCompare(x.published_on)).map((d) => ({ ...d, org_name: orgN(d.organization_id), has_file: !!d.file_id, can_edit: canPub(d.organization_id) }))),

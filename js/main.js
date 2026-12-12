@@ -46,7 +46,7 @@ const GROUPS = [
   { id: "obreros", key: "gObreros", subs: [["encargados", "sEncargados", 1], ["directorio-obreros", "sObreroDir", 2], ["promociones", "sPromotions", 2], ["suspensiones", "sSuspensions", 2], ["documentos", "sDocuments", 2], ["salidas", "sSalidas", 2]] },
   { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 1], ["reuniones", "sMeetings", 1], ["ceremonias", "sCeremonies", 1], ["calendario", "sCalendar", 2], ["pedir-obrero", "sAskObrero", 2]] },
   { id: "correspondencia", key: "gLetters", subs: [["circulares", "sCirculars", 1], ["biblioteca", "sLibrary", 1], ["literatura", "sLiterature", 1], ["cartas", "sLetters", 2]] },
-  { id: "informes", key: "gReports", subs: [["historial", "sHistory", 1], ["tendencias", "sTrends", 6], ["estadisticas", "sStats", 6], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
+  { id: "informes", key: "gReports", subs: [["historial", "sHistory", 1], ["estadisticas", "sStats", 1], ["tendencias", "sTrends", 1], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
   // reached from the profile menu, not the side menu
   { id: "ajustes", key: "gSettings", hidden: true, subs: [["accesos", "sAccess", 1], ["configuracion", "sConfig", 1]] },
 ];
@@ -64,6 +64,8 @@ const VIEWS = {
   "cultos/ceremonias": () => import("./views/ceremonies.js"),
   "cultos/calendario": () => import("./views/waiting-obreros.js"),
   "correspondencia/circulares": () => import("./views/circulars.js"),
+  "informes/estadisticas": () => import("./views/stats.js"),
+  "informes/tendencias": () => import("./views/trends.js"),
   "correspondencia/biblioteca": () => import("./views/library.js"),
   "correspondencia/literatura": () => import("./views/literature.js"),
   "correspondencia/cartas": () => import("./views/waiting-obreros.js"),
@@ -256,6 +258,8 @@ function profileMenu(name, initials) {
             <div class="pp-colors" role="radiogroup" aria-label="${t("screenColor")}">${raw(ACCENTS.map((a) => `<button type="button" role="radio" class="pp-color" data-accent-set="${a}" aria-checked="${a === accentPref}"><span class="sw sw-${a}" aria-hidden="true"></span><span>${esc(t("accent_" + a))}</span></button>`).join(""))}</div></div>
         </div>
         ${app.ctx.manages_access || app.isMaster() ? raw(`<a class="pp-link" href="#/ajustes/${app.ctx.manages_access ? "accesos" : "configuracion"}">${ico('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/><path d="M19 3l2 2-4 4"/>')}<span class="grow">${esc(t("accSettings"))}</span>${CHEV}</a>`) : ""}
+        ${(app.ctx.positions || []).some((p) => ["tesorero", "subtesorero", "encargado", "suplente"].includes(p.title)) || app.leadsAbove() ? raw(`<a class="pp-link" href="https://iddi-finance.vercel.app" target="_blank" rel="noopener">${ico('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>')}<span class="grow">${esc(t("openFinance"))}<small class="pp-sum">${esc(t("openFinanceHint"))}</small></span>${CHEV}</a>`) : ""}
+        ${raw(`<a class="pp-link" href="/congregacion/" target="_blank" rel="noopener">${ico('<path d="M3 21h18M5 21V10l7-5 7 5v11M10 21v-5h4v5"/>')}<span class="grow">${esc(t("openCongregacion"))}</span>${CHEV}</a>`)}
         ${installButton("pp-install")}
         ${raw(`<button type="button" id="pp-fb">${ico('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>')}<span class="grow">${esc(t("fbOpen"))}</span></button>`)}
       </div>

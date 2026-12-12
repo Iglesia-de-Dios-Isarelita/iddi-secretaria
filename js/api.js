@@ -157,3 +157,8 @@ export const literatureItemSave = (p) => rpc("literature_item_save", { p });
 export const literatureOrderSave = (p) => rpc("literature_order_save", { p });
 export const literatureOrderStatus = (id, status, note) => rpc("literature_order_status", { p_id: id, p_status: status, p_note: note || null });
 export const literatureOrders = (org, side) => rpc("literature_orders_list", { p_org: org, p_side: side });
+
+// ---- Release 6: reports ----
+export const reportStats = (org, from, to) => rpc("report_stats", { p_org: org, p_from: from, p_to: to });
+export const reportTrends = (org, months) => rpc("report_trends", { p_org: org, p_months: months });
+export const reportTopics = (org, months) => rpc("report_topics", { p_org: org, p_months: months });
