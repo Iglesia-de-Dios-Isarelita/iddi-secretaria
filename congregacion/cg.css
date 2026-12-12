@@ -1,0 +1,33 @@
+/* Congregación: the Secretaría look (css/app.css) plus a few pieces of its own. */
+.cg-hero{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.cg-hero h2{font-size:20px}
+.cg-hero .facts{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+.cg-hero .facts b{color:var(--ink);font-weight:600}
+.ann{display:grid;gap:6px;padding:16px 18px;border-radius:18px;background:var(--glass);border:1px solid var(--glass-line)}
+.ann h3{font-size:16.5px}
+.ann p{margin:0;white-space:pre-line}
+.ann .meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12.5px;color:var(--muted)}
+.ann-list{display:grid;gap:12px}
+.dl{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:8px 16px;margin:0;font-size:14.5px}
+.dl dt{color:var(--muted);font-weight:600;font-size:13px}
+.dl dd{margin:0;overflow-wrap:anywhere}
+.fam{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.fam .person{padding:12px;border-radius:16px;background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.fam .person small{display:block;color:var(--muted);font-size:12.5px}
+.status-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.req{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--line)}
+.req:first-child{border-top:0;padding-top:0}
+.req p{margin:0;white-space:pre-line}
+.req .reply{font-size:13.5px;padding:10px 12px;border-radius:12px;background:var(--blue-soft);color:var(--blue-ink)}
+.sum-table td,.sum-table th{text-align:right}.sum-table td:first-child,.sum-table th:first-child{text-align:left}
+tr.clickable{cursor:pointer}tr.clickable:hover td{background:color-mix(in srgb,var(--blue) 6%,transparent)}
+.code-input{font-size:28px;letter-spacing:.35em;text-align:center;font-family:var(--font-head)}
+.login-card form{display:grid;gap:12px;text-align:left}
+.login-card input{width:100%;min-height:48px;border-radius:14px;border:1px solid #CBD5E1;background:#fff;color:#0F172A;padding:10px 14px}
+.login-card .or{display:flex;align-items:center;gap:10px;color:#64748B;font-size:13px}.login-card .or::before,.login-card .or::after{content:"";flex:1;height:1px;background:#CBD5E1}
+.login-card .field-label{color:#334155}
+.tag-admin{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:14px 12px 4px}
+.mini .tag-admin{display:none}
+.kpi.link{text-decoration:none;color:inherit}
+.kpi.attn strong{color:var(--blue)}
+.nav-item .badge[hidden]{display:none!important}
