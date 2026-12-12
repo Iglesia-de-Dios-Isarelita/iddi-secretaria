@@ -41,7 +41,7 @@ export async function render(view, app) {
   $$("[data-end]", view).forEach((b) => b.addEventListener("click", () => endPos(app, b.dataset.end)));
 }
 
-function assign(app, org, title, people) {
+export function assign(app, org, title, people) {
   const m = modal(t("assignTitle", { pos: title === "otro" ? t("otherPosition") : t("pos_" + title), org: app.orgName(org) }), html`
     <form id="af" novalidate>
       ${field(t("person"), html`<select name="person" required>${options(people.filter((p) => p.status === "active").map((p) => [p.id, app.fullName(p)]), "", t("choosePerson"))}</select>`, t("personHint"))}

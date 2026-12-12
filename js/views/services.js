@@ -16,11 +16,13 @@ let month = monthStart(today());
 
 export async function render(view, app) {
   const at = location.hash; // a re-render started before the person moved on must not replace the new screen
-  const churchId = app.churchId;
+  // A society officer works on his society's services; church staff see every service of the church.
+  const soc = app.roles().societyOnly ? app.societyOrgs()[0] : null;
+  const churchId = soc ? (app.byId.get(soc) || {}).parent_id : app.churchId;
   if (!churchId) return setHTML(view, empty(t("chooseChurchFirst")));
-  const canEdit = app.canEdit(churchId);
+  const canEdit = app.canEdit(churchId) || !!soc;
   setHTML(view, html`<div class="center-screen small"><div class="spinner" aria-hidden="true"></div></div>`);
-  const rows = await api.servicesList(churchId, month, monthEnd(month));
+  const rows = await api.servicesList(soc || churchId, month, monthEnd(month));
   if (location.hash !== at) return;
   const att = rows.length ? Math.round(rows.reduce((a, r) => a + r.total, 0) / rows.length) : 0;
   const topicCount = TOPICS.map((k) => [k, rows.filter((r) => r.topic === k).length]).sort((a, b) => b[1] - a[1]);
@@ -36,23 +38,27 @@ export async function render(view, app) {
         <div class="kpi glass"><span>${t("visitorsWord")}</span><strong>${rows.reduce((a, r) => a + r.visitors, 0)}</strong><small>${t("thisMonth")}</small></div>
         <div class="kpi glass"><span>${t("topTopic")}</span><strong class="kpi-text">${topicCount[0] && topicCount[0][1] ? t("topic_" + topicCount[0][0]) : "—"}</strong><small>${topicCount[0] && topicCount[0][1] ? t(topicCount[0][1] === 1 ? "timesOne" : "timesN", { n: topicCount[0][1] }) : t("noData")}</small></div>
       </div>
-      <div class="table-wrap" id="tbl">${rows.length ? html`<table><thead><tr><th>${t("date")}</th><th>${t("serviceType")}</th><th>${t("preacher")}</th><th>${t("sermonTitle")}</th><th>${t("topic")}</th><th class="num">${t("total")}</th></tr></thead>
+      <div class="table-wrap" id="tbl">${rows.length ? html`<table><thead><tr><th>${t("date")}</th><th>${t("serviceType")}</th><th>${t("preacher")}</th><th>${t("sermonTitle")}</th><th>${t("topic")}</th><th class="num">${t("total")}</th><th>${t("rollCall")}</th></tr></thead>
         <tbody>${rows.map((r) => html`<tr class="click" data-id="${r.id}" tabindex="0"><td><strong>${fmtDay(r.service_date)}</strong>${r.service_time ? html`<br><small class="muted">${fmtTime(r.service_time)}</small>` : ""}</td>
-          <td>${t("st2_" + r.service_type)}</td><td>${r.preacher || "—"}</td><td>${r.title || "—"}<br><small class="muted">${r.citations.map((c) => c.reference).join(" · ")}</small></td>
-          <td>${r.topic ? html`<span class="chip">${t("topic_" + r.topic)}</span>` : "—"}</td><td class="num"><strong>${r.total}</strong></td></tr>`)}</tbody></table>` : empty(t("noServices"))}</div>
+          <td>${t("st2_" + r.service_type)}${r.society ? html`<br><small class="muted">${r.society}</small>` : ""}</td><td>${r.preacher || "—"}</td><td>${r.title || "—"}<br><small class="muted">${r.citations.map((c) => c.reference).join(" · ")}</small></td>
+          <td>${r.topic ? html`<span class="chip">${t("topic_" + r.topic)}</span>` : "—"}</td><td class="num"><strong>${r.total}</strong></td>
+          <td>${r.roll_taken ? html`<button type="button" class="soft small-btn" data-roll="${r.id}">✓ ${t("rollDone", { n: r.roll_present, v: r.roll_visitors })}</button>`
+            : r.can_edit ? html`<button type="button" class="primary small-btn" data-roll="${r.id}">${t("takeRoll")}</button>` : "—"}</td></tr>`)}</tbody></table>` : empty(t("noServices"))}</div>
     </section>`);
   $("#prev", view).addEventListener("click", () => { month = addMonths(month, -1); render(view, app); });
   $("#next", view).addEventListener("click", () => { month = addMonths(month, 1); render(view, app); });
-  const open = (id) => serviceForm(app, churchId, rows.find((r) => r.id === id), canEdit, () => render(view, app));
-  $$("tr[data-id]", view).forEach((tr) => { tr.addEventListener("click", () => open(tr.dataset.id)); tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(tr.dataset.id); }); });
-  const nb = $("#new", view); if (nb) nb.addEventListener("click", () => serviceForm(app, churchId, null, true, () => render(view, app)));
+  const open = (id) => { const row = rows.find((r) => r.id === id); serviceForm(app, churchId, row, row.can_edit, () => render(view, app), soc); };
+  $$("tr[data-id]", view).forEach((tr) => { tr.addEventListener("click", (e) => { if (!e.target.closest("[data-roll]")) open(tr.dataset.id); }); tr.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.target.closest("[data-roll]")) open(tr.dataset.id); }); });
+  $$("[data-roll]", view).forEach((b) => b.addEventListener("click", async () => { const { openRoll } = await import("./roll-call.js"); openRoll(app, rows.find((r) => r.id === b.dataset.roll), () => render(view, app)); }));
+  const nb = $("#new", view); if (nb) nb.addEventListener("click", () => serviceForm(app, churchId, null, true, () => render(view, app), soc));
   wireExport(view, () => ({ title: t("sServices") + " · " + fmtMonth(month), subtitle: app.churchLabel(churchId),
     columns: [t("date"), t("serviceType"), t("preacher"), t("sermonTitle"), t("topic"), t("citations"), ...GROUPS.map((g) => t("att_" + g)), t("total")],
     rows: rows.map((r) => [r.service_date, t("st2_" + r.service_type), r.preacher || "", r.title || "", r.topic ? t("topic_" + r.topic) : "", r.citations.map((c) => c.reference).join("; "), ...GROUPS.map((g) => r[g]), r.total]) }));
 }
 
-async function serviceForm(app, churchId, row, canEdit, onDone) {
-  const people = (await api.people(churchId)).filter((p) => p.status === "active");
+async function serviceForm(app, churchId, row, canEdit, onDone, soc = null) {
+  const people = (await api.people(churchId).catch(() => [])).filter((p) => p.status === "active");
+  const socs = app.societiesOf(churchId).filter((o) => o.kind === "society");
   const r = row || { service_date: today(), service_type: new Date().getDay() === 6 ? "sabado" : "especial", citations: [{ reference: "", comment: "" }], men: 0, women: 0, youth: 0, children: 0, visitors: 0 };
   const cites = r.citations.length ? r.citations : [{ reference: "", comment: "" }];
   const ro = !canEdit;
@@ -67,10 +73,12 @@ async function serviceForm(app, churchId, row, canEdit, onDone) {
       ${field(t("time"), html`<input type="time" name="service_time" value="${r.service_time ? r.service_time.slice(0, 5) : ""}">`)}
       ${field(t("serviceType") + " *", html`<select name="service_type" required>${options(TYPES.map((k) => [k, t("st2_" + k)]), r.service_type)}</select>`)}
       ${field(t("topic"), html`<select name="topic">${options(TOPICS.map((k) => [k, t("topic_" + k)]), r.topic, t("choose"))}</select>`)}
+      ${soc || row ? html`<input type="hidden" name="society_id" value="${soc || r.society_id || ""}">` : field(t("serviceFor"), html`<select name="society_id">${options([["", t("wholeChurch")], ...socs.map((o) => [o.id, o.name])], "")}</select>`, t("serviceForHint"))}
       ${field(t("preacher") + " *", html`<select name="preacher_person">${options([...people.map((p) => [p.id, app.fullName(p)]), ["__visit", t("visitingPreacher")]], r.preacher_person || (row && !r.preacher_person ? "__visit" : ""), t("choose"))}</select>`, t("preacherHint"))}
       ${field(t("visitorName"), html`<input name="preacher_name" maxlength="120" value="${!r.preacher_person && row ? r.preacher || "" : ""}" placeholder="${t("visitorNamePh")}">`)}
     </fieldset>
-    <fieldset class="plain" ${ro ? "disabled" : ""}>${field(t("sermonTitle"), html`<input name="title" maxlength="200" value="${r.title || ""}">`)}</fieldset>
+    <fieldset class="plain stack" ${ro ? "disabled" : ""}>${field(t("sermonTitle"), html`<input name="title" maxlength="200" value="${r.title || ""}">`)}
+      ${field(t("songsWord"), html`<textarea name="songs" rows="2" maxlength="2000" placeholder="${t("songsPh")}">${r.songs || ""}</textarea>`)}</fieldset>
     <fieldset class="att plain" ${ro ? "disabled" : ""}><legend class="field-label">${t("attendance")}</legend>
       <div class="att-grid">${GROUPS.map((g) => html`<label class="field"><span class="field-label">${t("att_" + g)}</span><input type="number" inputmode="numeric" min="0" max="5000" name="${g}" value="${r[g] || 0}"></label>`)}
         <div class="att-total"><span>${t("total")}</span><strong id="tot">0</strong></div></div></fieldset>
@@ -78,7 +86,7 @@ async function serviceForm(app, churchId, row, canEdit, onDone) {
       ${ro ? "" : html`<button type="button" class="soft" id="add-cite">+ ${t("addCitation")}</button>`}</fieldset>
     <fieldset class="stack plain" ${ro ? "disabled" : ""}><legend class="field-label">${t("presentation")}</legend>
       ${field(t("presentationLink"), html`<input type="url" name="presentation_link" value="${r.presentation_link || ""}" placeholder="https://docs.google.com/presentation/…">`)}
-      ${ro ? "" : field(t("presentationFile"), html`<input type="file" name="pfile" accept=".pdf,.ppt,.pptx,.key,.odp,image/*">`, t("presentationFileHint"))}
+      ${ro || soc ? "" : field(t("presentationFile"), html`<input type="file" name="pfile" accept=".pdf,.ppt,.pptx,.key,.odp,image/*">`, t("presentationFileHint"))}
       ${r.presentation_file ? html`<button type="button" class="link-btn" id="open-pres">${t("openPresentation")}</button>` : ""}
       ${field(t("notes"), html`<textarea name="notes" rows="2">${r.notes || ""}</textarea>`)}</fieldset>
     <p class="error-box" id="err" role="alert" hidden></p>
@@ -109,12 +117,12 @@ async function serviceForm(app, churchId, row, canEdit, onDone) {
       const visit = f.preacher_person.value === "__visit";
       const p = { id: row ? row.id : null, church_id: churchId, service_date: f.service_date.value, service_time: f.service_time.value, service_type: f.service_type.value, topic: f.topic.value,
         preacher_person: visit ? "" : f.preacher_person.value, preacher_name: visit ? f.preacher_name.value.trim() : "", title: f.title.value.trim(),
-        presentation_link: f.presentation_link.value.trim(), notes: f.notes.value.trim(),
+        presentation_link: f.presentation_link.value.trim(), notes: f.notes.value.trim(), songs: f.songs.value.trim(), society_id: f.society_id ? f.society_id.value : "",
         citations: $$("[data-cite]", m.el).map((d) => ({ reference: $("[name=ref]", d).value.trim(), comment: $("[name=cmt]", d).value.trim() })).filter((c) => c.reference) };
       GROUPS.forEach((g) => { p[g] = Math.max(0, parseInt(f[g].value, 10) || 0); });
       const file = f.pfile && f.pfile.files[0];
       if (file) { if (file.size > 25 * 1024 * 1024) throw new Error(t("docTooBig")); p.presentation_file = await api.fileUpload("org_document", { org: churchId }, file); }
-      await api.serviceSave(p); m.close(); toast(t("saved")); onDone();
+      await api.serviceSave(p); m.close(); toast(row ? t("saved") : t("serviceSavedRoll")); onDone();
     } catch (x) { btn.disabled = false; err.textContent = friendlyError(x, t); err.hidden = false; }
   });
 }

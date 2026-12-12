@@ -47,7 +47,7 @@ const { page, errors } = await open("role=local");
 await page.waitForSelector(".kpis");
 check("home greets the brother", (await page.textContent(".greet")).includes("hermano Salomón"));
 check("home counts members and vacant positions", (await page.textContent(".kpis")).includes("5") && (await page.textContent(".kpis")).includes("vacantes"));
-check("six menu groups plus Ajustes, with the church logo", (await page.locator(".side .nav > [data-group], .side .nav-sec").count()) === 7 && (await page.locator(".side img[data-logo]").getAttribute("src")).includes("emblem"));
+check("Secretario local: Inicio, Personas, Cultos, Correspondencia, Informes and Ajustes (no Obreros), with the church logo", (await page.locator(".side .nav > [data-group], .side .nav-sec").count()) === 6 && !(await page.isVisible(".side [data-group=obreros]")) && (await page.locator(".side img[data-logo]").getAttribute("src")).includes("emblem"));
 await page.click('.side [data-group="personas"]'); await page.waitForSelector("#tbl table");
 check("sub-menu pills under Personas", (await page.locator("#subnav .pill").count()) === 4);
 check("Estructura hidden for a local secretary", !(await page.textContent("#subnav")).includes("estructura"));
@@ -166,8 +166,9 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("master run: no errors", !errors.length, errors.join(" | ")); }
 
 // 6 Society secretary
-{ const { page, errors } = await open("role=society", "#/personas/miembros"); await page.waitForSelector("#tbl table");
-  check("society secretary sees only her society, cannot add", (await page.locator("#tbl tbody tr").count()) === 2 && (await page.locator("#new").count()) === 0);
+{ const { page, errors } = await open("role=society", "#/personas/miembros"); await page.waitForSelector("[data-org]");
+  check("society secretary lands on her own society, not the church member list", (await page.locator("[data-org]").count()) === 1 && (await page.locator("#tbl").count()) === 0);
+  check("society secretary's menu: no Obreros, Correspondencia or Informes", !(await page.isVisible('.side [data-group="obreros"]')) && !(await page.isVisible('.side [data-group="correspondencia"]')) && !(await page.isVisible('.side [data-group="informes"]')));
   check("society run: no errors", !errors.length, errors.join(" | ")); }
 
 // 7 phone
@@ -268,8 +269,8 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.click("#new-b"); await page.selectOption("dialog select[name=person_id]", "p-luis"); await page.fill("dialog input[name=place]", "Río"); await page.click("dialog #cf [type=submit]");
   await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   check("baptism recorded", (await calls(page, "ceremony")).some((c) => c.kind === "bautismo" && c.person_id === "p-luis"));
-  await page.goto(base + "/?role=local#/cultos/calendario"); await page.waitForSelector(".soon");
-  check("preaching calendar waits for the Obreros app", (await page.textContent(".soon")).includes("Obreros"));
+  await page.goto(base + "/?role=local#/cultos/pedir-obrero"); await page.waitForSelector(".soon");
+  check("Pedir a Obrero waits for the Obreros app", (await page.textContent(".soon")).includes("Obreros"));
   check("release 3 run: no errors", !errors.length, errors.join(" | ")); }
 { const { page, errors } = await open("role=society", "#/cultos/cultos"); await page.waitForSelector("#view .empty, #view .card");
   check("society secretary: no services screen without a church", true);
@@ -356,6 +357,47 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 { const { page, errors } = await open("practica=1&role=society", "#/inicio"); await page.waitForSelector(".side");
   check("society secretary does not see Ajustes", !(await page.isVisible('.side [data-group="ajustes"]')));
   check("settings society run: no errors", !errors.length, errors.join(" | ")); }
+
+// 15 release 7: societies by age, roll call with visitors, follow-up, preacher scheduling
+{ const { page, errors } = await open("practica=1&role=local", "#/personas/sociedades"); await page.waitForSelector("#add-soc");
+  check("societies show their ages", (await page.textContent("#view")).includes("0 a 12 años"));
+  await page.click("#add-soc"); await page.fill("dialog input[name=name]", "Adolescentes"); await page.fill("dialog input[name=age_min]", "13"); await page.fill("dialog input[name=age_max]", "16");
+  await page.click("dialog #sf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const ss = (await calls(page, "society_save"))[0];
+  check("a church adds Adolescentes 13 to 16", ss.name === "Adolescentes" && ss.age_min === "13" && ss.age_max === "16");
+  await page.goto(base + "/?practica=1&role=local#/cultos/cultos"); await page.waitForSelector("#tbl [data-roll]");
+  await page.locator("#tbl button.primary[data-roll]").first().click(); await page.waitForSelector("dialog[open] #rf");
+  await page.locator("dialog [name=pp]").nth(0).check(); await page.locator("dialog [name=pp]").nth(1).check();
+  await page.click("dialog #vnew"); await page.fill("dialog [name=v_first]", "Lucía"); await page.fill("dialog [name=v_age]", "14"); await page.selectOption("dialog [name=v_sex]", "F"); await page.click("dialog #vadd");
+  await page.fill("dialog #vq", "Marc"); await page.waitForSelector("dialog [data-vadd]"); await page.click("dialog [data-vadd]");
+  check("roll counts present and visitors", (await page.textContent("dialog #cnt")).includes("2 de") && (await page.textContent("dialog #cnt")).includes("2 visitas"));
+  await page.click("dialog #rf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const rl = (await calls(page, "roll"))[0];
+  check("roll saved with 2 present, a new visitor and a returning one", rl.p_present.length === 2 && rl.p_visitors.length === 2 && rl.p_visitors.some((v) => v.first_name === "Lucía" && v.age === "14") && rl.p_visitors.some((v) => v.id === "vi-1"));
+  await page.goto(base + "/?practica=1&role=local#/cultos/seguimiento"); await page.waitForSelector("[data-soc]");
+  check("follow-up shows a card per society and the 14-year-old went to Adolescentes", (await page.textContent("#view")).includes("Adolescentes") && (await page.textContent("#view")).includes("Lucía"));
+  check("a follow-up pending over 7 days is marked", (await page.textContent("#view")).includes("Más de 7 días"));
+  await page.locator("li", { hasText: "Marcos" }).locator("[data-upd]").click(); await page.fill("dialog textarea[name=note]", "Lo llamé"); await page.click("dialog #uf [type=submit]");
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("follow-up moved to Contactado with a note", (await calls(page, "followup")).some((c) => c.p_status === "contactado" && c.p_note === "Lo llamé"));
+  await page.goto(base + "/?practica=1&role=local#/cultos/calendario"); await page.waitForSelector("#new");
+  await page.click("#new"); const d = new Date(); d.setDate(d.getDate() + 7); const iso = d.toISOString().slice(0, 10);
+  await page.fill("dialog input[name=date]", iso); await page.dispatchEvent("dialog input[name=date]", "change"); await page.waitForFunction(() => document.querySelector("dialog select[name=preacher]").options.length > 1);
+  check("a preacher already booked that day cannot be chosen", await page.evaluate(() => [...document.querySelector("dialog select[name=preacher]").options].some((o) => o.disabled && o.textContent.includes("ya predica"))));
+  await page.selectOption("dialog select[name=preacher]", "p-dan"); await page.click("dialog #af [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("preacher asked for that date", (await calls(page, "assign")).some((c) => c.preacher_person === "p-dan" && c.service_date === iso));
+  await page.goto(base + "/?practica=1&role=local#/mis-predicaciones"); await page.waitForSelector("[data-yes]");
+  await page.click("[data-yes]"); await page.waitForFunction(() => window.__MOCK.calls.some((c) => c[0] === "answer"));
+  check("preacher accepts his request", (await calls(page, "answer"))[0].p_accept === true);
+  await page.goto(base + "/?practica=1&role=local#/inicio"); await page.waitForSelector(".kpis");
+  check("Inicio shows attendance with its trend and the follow-up count", (await page.textContent(".kpis")).includes("Asistencia") && (await page.locator(".kpis .spark").count()) === 1 && (await page.textContent(".kpis")).includes("Seguimiento"));
+  check("release 7 run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=society", "#/inicio"); await page.waitForSelector(".kpis");
+  check("society Inicio: her society, last service and follow-up", (await page.textContent(".kpis")).includes("Sociedad Juvenil") && (await page.textContent(".kpis")).includes("Seguimiento"));
+  await page.goto(base + "/?practica=1&role=society#/cultos/cultos"); await page.waitForSelector("#new");
+  await page.click("#new"); await page.waitForSelector("dialog[open] #sf");
+  check("society officer records her own society's service", (await page.inputValue("dialog input[name=society_id]")) === "s-oakland-juvenil");
+  check("release 7 society run: no errors", !errors.length, errors.join(" | ")); }
 
 // 8 practice mode: no sign-in, sample data, never calls the real database
 { const { page, errors } = await open("out=1"); await page.waitForSelector("#practice-btn");

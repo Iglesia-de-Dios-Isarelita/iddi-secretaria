@@ -28,6 +28,19 @@ export const app = {
   // Encargado or Suplente of the chosen church.
   leadsChurch: (id = app.churchId) => (app.ctx.positions || []).some((p) => p.organization_id === id && ["encargado", "suplente"].includes(p.title)),
   canAppointBoard: () => app.leadsAbove() || app.leadsChurch(),
+  // What kind of work this person does here; decides the menu and the Inicio.
+  roles: () => {
+    const pos = app.ctx.positions || [], admin = app.admin();
+    const churchAdmin = app.orgs.some((o) => o.kind === "church" && admin.has(o.id));
+    const reader = (app.ctx.read_orgs || []).length > 0;
+    const above = app.leadsAbove(), master = app.isMaster();
+    const leader = pos.some((p) => p.kind === "church" && ["encargado", "suplente"].includes(p.title));
+    const society = app.societyOrgs().length > 0;
+    const staff = master || above || churchAdmin || reader;
+    return { master, above, churchAdmin, leader, society, reader, staff, societyOnly: society && !staff };
+  },
+  // Encargado (or Líder) of this society: names its secretary, treasurer and helpers.
+  leadsSociety: (id) => (app.ctx.positions || []).some((p) => p.organization_id === id && ["encargado", "lider"].includes(p.title)),
   orgName: (id) => { const o = app.byId.get(id); return o ? o.name : ""; },
   churchLabel: (id) => { const o = app.byId.get(id); return o ? t("churchOf", { name: o.name }) : ""; },
   ancestor: (id, kind) => { let o = app.byId.get(id); while (o && o.kind !== kind) o = app.byId.get(o.parent_id); return o || null; },
@@ -44,10 +57,11 @@ const GROUPS = [
   { id: "inicio", key: "gHome", subs: [] },
   { id: "personas", key: "gPeople", subs: [["miembros", "sMembers", 1], ["sociedades", "sSocieties", 1], ["directiva", "sBoard", 1], ["directorio", "sDirectory", 1], ["estructura", "sStructure", 1]] },
   { id: "obreros", key: "gObreros", subs: [["encargados", "sEncargados", 1], ["directorio-obreros", "sObreroDir", 2], ["promociones", "sPromotions", 2], ["suspensiones", "sSuspensions", 2], ["documentos", "sDocuments", 2], ["salidas", "sSalidas", 2]] },
-  { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 1], ["reuniones", "sMeetings", 1], ["ceremonias", "sCeremonies", 1], ["calendario", "sCalendar", 2], ["pedir-obrero", "sAskObrero", 2]] },
+  { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 1], ["seguimiento", "sFollowup", 1], ["reuniones", "sMeetings", 1], ["calendario", "sCalendar", 1], ["ceremonias", "sCeremonies", 1], ["pedir-obrero", "sAskObrero", 2]] },
   { id: "correspondencia", key: "gLetters", subs: [["circulares", "sCirculars", 1], ["biblioteca", "sLibrary", 1], ["literatura", "sLiterature", 1], ["cartas", "sLetters", 2]] },
   { id: "informes", key: "gReports", subs: [["historial", "sHistory", 1], ["estadisticas", "sStats", 1], ["tendencias", "sTrends", 1], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
   // reached from the profile menu, not the side menu
+  { id: "mis-predicaciones", key: "myPreaching", hidden: true, subs: [] },
   { id: "ajustes", key: "gSettings", hidden: true, subs: [["accesos", "sAccess", 1], ["configuracion", "sConfig", 1]] },
 ];
 const VIEWS = {
@@ -62,7 +76,9 @@ const VIEWS = {
   "cultos/cultos": () => import("./views/services.js"),
   "cultos/reuniones": () => import("./views/meetings.js"),
   "cultos/ceremonias": () => import("./views/ceremonies.js"),
-  "cultos/calendario": () => import("./views/waiting-obreros.js"),
+  "cultos/calendario": () => import("./views/preaching.js"),
+  "cultos/seguimiento": () => import("./views/followups.js"),
+  "mis-predicaciones": () => import("./views/my-preaching.js"),
   "correspondencia/circulares": () => import("./views/circulars.js"),
   "informes/estadisticas": () => import("./views/stats.js"),
   "informes/tendencias": () => import("./views/trends.js"),
@@ -75,8 +91,20 @@ const VIEWS = {
   "ajustes/configuracion": () => import("./views/settings.js"),
 };
 // Sections that work now come first; the ones still to come are grouped after them under "Próximamente".
-const visibleSubs = (g) => g.subs.filter(([id]) => (id !== "estructura" || app.leadsAbove()) && (id !== "comentarios" || app.ctx.reads_feedback)
-  && (id !== "accesos" || app.ctx.manages_access) && (id !== "configuracion" || app.isMaster()))
+// Who sees each section (Paso 2 of "qué ve cada nivel"): staff = church, zone and country people; society = society officers.
+const SEES = {
+  "personas/miembros": (r) => r.staff, "personas/sociedades": (r) => r.staff || r.society, "personas/directiva": (r) => r.staff,
+  "personas/directorio": () => true, "personas/estructura": (r) => r.above,
+  "obreros/*": (r) => r.leader || r.above || r.master,
+  "cultos/cultos": (r) => r.staff || r.society, "cultos/reuniones": (r) => r.staff || r.society, "cultos/seguimiento": (r) => r.churchAdmin || r.society || r.master,
+  "cultos/ceremonias": (r) => r.churchAdmin || r.reader || r.master, "cultos/calendario": (r) => r.churchAdmin || r.above || r.master, "cultos/pedir-obrero": (r) => r.churchAdmin || r.above || r.master,
+  "correspondencia/*": (r) => r.staff, "informes/*": (r) => r.staff,
+  "informes/comentarios": () => !!app.ctx.reads_feedback, "ajustes/accesos": () => !!app.ctx.manages_access, "ajustes/configuracion": () => app.isMaster(),
+};
+const sees = (g, id) => { const r = app.roles(), f = SEES[`${g.id}/${id}`] || SEES[`${g.id}/*`]; return f ? f(r) : true; };
+// A group shows when it has a section this person sees (or, without sections, when it is not hidden).
+const groupShown = (g) => (g.subs.length ? visibleSubs(g).length > 0 : !g.hidden);
+const visibleSubs = (g) => g.subs.filter(([id]) => sees(g, id))
   .map((x, i) => [x, i]).sort((a, b) => (a[0][2] > 1) - (b[0][2] > 1) || a[1] - b[1]).map(([x]) => x);
 const soonList = (vs, item) => { const now = vs.filter((x) => x[2] <= 1), later = vs.filter((x) => x[2] > 1);
   return html`${now.map(item)}${later.length ? html`<span class="soon-head" aria-hidden="true">${t("comingSoon")}</span>${later.map(item)}` : ""}`; };
@@ -95,7 +123,12 @@ async function boot() {
     app.ctx = ctx;
     // preferences saved in the account follow the person to every device
     if (ctx.prefs) { adopt(ctx.prefs); if (ctx.prefs.language && ctx.prefs.language !== getLang()) setLang(ctx.prefs.language); }
-    if (!ctx.is_master && !(ctx.positions || []).length) return renderMessage(root, { title: t("noAccessTitle"), text: t("noAccessApp"), onLang: boot, signOut: true });
+    const works = ctx.is_master || (ctx.admin_orgs || []).length || (ctx.society_orgs || []).length || (ctx.read_orgs || []).length;
+    if (!works) {
+      // Treasurers and others do not use Secretaría; a preacher who was asked to preach sees only "Mis predicaciones".
+      if (ctx.person && (ctx.person.preaches || ctx.my_preaching)) return renderPreacherOnly();
+      return renderMessage(root, { title: t("noAccessTitle"), text: t("noAccessApp"), onLang: boot, signOut: true });
+    }
     await app.reloadOrgs();
     const churches = app.churches();
     let saved = null;
@@ -108,6 +141,15 @@ async function boot() {
     console.error(err);
     renderMessage(root, { title: t("signInError"), text: friendlyError(err, t), onLang: boot, signOut: true });
   } finally { booting = false; window.__appReady = true; window.dispatchEvent(new Event("iddi:ready")); }
+}
+
+// A preacher without a position in Secretaría: one page to answer requests and mark days away.
+async function renderPreacherOnly() {
+  setHTML(root, html`<div class="solo-page"><header class="solo-top"><span class="brand"><img data-logo="emblem" alt="" width="36" height="38"><span><strong>${t("church")}</strong><small>${t("myPreaching")}</small></span></span>
+    <button type="button" class="ghost" id="solo-out">${t("signOut")}</button></header><main id="view" class="page"></main></div>`);
+  $("#solo-out").addEventListener("click", () => api.auth.signOut());
+  applyLogos();
+  const mod = await import("./views/my-preaching.js"); await mod.render($("#view"), app);
 }
 
 function topTitle() {
@@ -151,14 +193,16 @@ function renderShell() {
   const loc = locationText();
   const locInner = raw(`<span class="loc-pin">${svg(ICON.pin, 18)}</span><span class="loc-text">${Array.isArray(loc) ? loc.map((x, i) => `<span${i === 0 && loc.length > 2 ? ' class="ln"' : ""}>${esc(x)}</span>`).join('<i aria-hidden="true">›</i>') : esc(loc)}</span>`);
   // Ajustes shows only to those who manage access or are Master Administrator.
-  const navGroups = GROUPS.filter((g) => !g.hidden || visibleSubs(g).length).map((g) => {
+  const navGroups = GROUPS.filter(groupShown).map((g) => {
     const vs = visibleSubs(g);
     if (!vs.length) return html`<a class="nav-item" href="#/${g.id}" data-group="${g.id}">${raw(svg(ICON[g.id]))}<span class="lab">${t(g.key)}</span></a>`;
     return html`<div class="nav-sec" data-sec="${g.id}">
       <button type="button" class="nav-item sec-btn" data-group="${g.id}" aria-expanded="false" aria-controls="subs-${g.id}">${raw(svg(ICON[g.id]))}<span class="lab">${t(g.key)}</span><span class="chev">${raw(svg(ICON.down, 16))}</span></button>
       <div class="nav-subs" id="subs-${g.id}" hidden>${soonList(vs, ([id, key, rel]) => html`<a class="nav-sub${rel > 1 ? " later" : ""}" href="${subHref(g, id)}" data-sub="${g.id}/${id}">${t(key)}${rel > 1 ? html`<span class="visually-hidden"> (${t("comingSoon")})</span>` : ""}</a>`)}</div></div>`;
   });
-  const tabIds = ["personas", "obreros", "inicio", "cultos"];
+  // phone bar: two groups each side of the round Inicio, picked from what this person sees
+  const tabPick = ["personas", "obreros", "cultos", "correspondencia", "informes"].filter((id) => groupShown(GROUPS.find((g) => g.id === id)));
+  const tabIds = [tabPick[0], tabPick[1], "inicio", tabPick[2]].filter(Boolean);
   setHTML(root, html`
     <div class="shell${mini ? " mini" : ""}">
       <aside class="side" aria-label="${t("mainMenu")}">
@@ -220,7 +264,7 @@ function renderShell() {
 }
 // Phone: "Más" opens every group and section in a sheet.
 function openMore() {
-  const m = modal(t("more"), html`<nav class="more-list">${GROUPS.filter((g) => !g.hidden || visibleSubs(g).length).map((g) => { const vs = visibleSubs(g);
+  const m = modal(t("more"), html`<nav class="more-list">${GROUPS.filter(groupShown).map((g) => { const vs = visibleSubs(g);
     return html`<div class="more-group"><a class="more-head" href="${groupHref(g)}">${raw(svg(ICON[g.id]))}${t(g.key)}</a>${vs.length ? html`<div class="more-subs">${soonList(vs, ([id, key, rel]) => html`<a href="${subHref(g, id)}" class="${rel > 1 ? "later" : ""}">${t(key)}${rel > 1 ? html`<span class="visually-hidden"> (${t("comingSoon")})</span>` : ""}</a>`)}</div>` : ""}</div>`; })}</nav>`);
   $$("a", m.el).forEach((a) => a.addEventListener("click", () => m.close()));
 }
@@ -265,6 +309,7 @@ function profileMenu(name, initials) {
         </div>
         ${app.ctx.manages_access || app.isMaster() ? raw(`<a class="pp-link" href="#/ajustes/${app.ctx.manages_access ? "accesos" : "configuracion"}">${ico('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/><path d="M19 3l2 2-4 4"/>')}<span class="grow">${esc(t("accSettings"))}</span>${CHEV}</a>`) : ""}
         ${(app.ctx.positions || []).some((p) => ["tesorero", "subtesorero", "encargado", "suplente"].includes(p.title)) || app.leadsAbove() ? raw(`<a class="pp-link" href="https://iddi-finance.vercel.app" target="_blank" rel="noopener">${ico('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>')}<span class="grow">${esc(t("openFinance"))}<small class="pp-sum">${esc(t("openFinanceHint"))}</small></span>${CHEV}</a>`) : ""}
+        ${app.ctx.person && (app.ctx.person.preaches || app.ctx.my_preaching) ? raw(`<a class="pp-link" href="#/mis-predicaciones">${ico('<path d="M12 3v18M5 8h14"/>')}<span class="grow">${esc(t("myPreaching"))}${app.ctx.notices_unread ? `<small class="pp-sum">${esc(t("newNoticesN", { n: app.ctx.notices_unread }))}</small>` : ""}</span>${CHEV}</a>`) : ""}
         ${raw(`<a class="pp-link" href="/congregacion/" target="_blank" rel="noopener">${ico('<path d="M3 21h18M5 21V10l7-5 7 5v11M10 21v-5h4v5"/>')}<span class="grow">${esc(t("openCongregacion"))}</span>${CHEV}</a>`)}
         ${installButton("pp-install")}
         ${raw(`<button type="button" id="pp-fb">${ico('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>')}<span class="grow">${esc(t("fbOpen"))}</span></button>`)}

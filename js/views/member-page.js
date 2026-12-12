@@ -33,7 +33,7 @@ export async function renderPerson(view, app, id) {
     [t("joinedDate"), fdate(p.joined_date)], [t("cameFrom"), p.came_from], [t("abilities"), p.abilities]];
   setHTML(view, html`
     <div class="row between"><a class="btn ghost" href="#/personas/miembros">← ${t("sMembers")}</a>
-      <span class="row">${canEdit ? html`<button type="button" class="primary" id="edit">${t("edit")}</button>` : ""}<button type="button" class="ghost" id="print">${t("printRecord")}</button></span></div>
+      <span class="row">${canEdit ? html`<label class="check-inline preach-toggle"><input type="checkbox" id="preaches" ${p.preaches ? "checked" : ""}> ${t("preachesLabel")}</label><button type="button" class="primary" id="edit">${t("edit")}</button>` : ""}<button type="button" class="ghost" id="print">${t("printRecord")}</button></span></div>
     <section class="card glass person-head">
       ${photo ? html`<img class="ph-photo" src="${photo}" alt="${t("currentPhoto")}" width="96" height="96">` : html`<span class="ph-av" aria-hidden="true">${initials(p)}</span>`}
       <div class="grow"><h2>${app.fullName(p)}</h2>
@@ -59,6 +59,7 @@ export async function renderPerson(view, app, id) {
     <section class="card glass"><h2>${t("sHistory")}</h2>${historyList(hist)}</section>`);
   const reload = () => renderPerson(view, app, id);
   const e = $("#edit", view); if (e) e.addEventListener("click", () => personForm(app, p.church_id, p, reload));
+  const pr = $("#preaches", view); if (pr) pr.addEventListener("change", async () => { try { await api.personSetPreaches(p.id, pr.checked); toast(pr.checked ? t("nowPreaches") : t("saved")); } catch (x) { pr.checked = !pr.checked; toast(friendlyError(x, t), "error"); } });
   $("#print", view).addEventListener("click", () => printList(app.fullName(p), app.churchLabel(p.church_id), [t("field"), t("value")],
     [...personal, ...church, [t("societies"), mem.map((m) => app.orgName(m.organization_id)).join(", ")], [t("family"), fam.map((f) => app.fullName(f)).join(", ")],
       [t("positionsHistory"), active.map(posName).join(", ")], [t("emergency"), [p.emergency_name, p.emergency_phone].filter(Boolean).join(" · ")]].filter(([, v]) => v)));

@@ -174,6 +174,25 @@ const occurrences = (m, from, to) => { const out = []; let d = new Date(m.first_
 const ancestorsOf = (oid) => { const out = []; let o = orgs.find((x) => x.id === oid); while (o) { out.push(o.id); o = orgs.find((x) => x.id === o.parent_id); } return out; };
 const canWriteOrg = (oid) => managed.has(oid) || (role === "society" && oid === "s-oakland-juvenil");
 const blocked = new Map();
+// release 7 state
+const roll = {}, rollTaken = {}, svVisitors = {}, visitors = [], followups = [], assignments = [], away = [], notices = [];
+const AGES = { infantil: [0, 12, null], juvenil: [13, 29, null], femenil: [30, null, "F"], varonil: [30, null, "M"] };
+orgs.filter((o) => o.kind === "society" && AGES[o.subtype]).forEach((o) => { const [x, y, z] = AGES[o.subtype]; Object.assign(o, { age_min: x, age_max: y, sex_rule: z }); });
+const societyFor = (church, age, sex) => { if (age == null) return null; const c = orgs.filter((o) => o.parent_id === church && o.kind === "society" && (o.age_min == null || age >= o.age_min) && (o.age_max == null || age <= o.age_max) && (!o.sex_rule || o.sex_rule === sex));
+  c.sort((x, y) => ((x.age_max ?? 120) - (x.age_min ?? 0)) - ((y.age_max ?? 120) - (y.age_min ?? 0))); return c[0] ? c[0].id : null; };
+const myAssign = () => assignments.filter((x) => x.preacher_person === "p-me");
+if (window.__PRACTICE) {
+  people.find((p) => p.id === "p-dan").preaches = true; people.find((p) => p.id === "p-me").preaches = true;
+  const lodiP = people.find((p) => p.church_id === "o-lodi"); if (lodiP) lodiP.preaches = true;
+  assignments.push({ id: "pa-1", church_id: "o-lodi", service_date: dAdd(7), service_time: "10:00:00", service_type: "sabado", preacher_person: "p-me", status: "pendiente", note: "Tema: la fe", requested_name: "Ruth Medina" });
+  notices.push({ id: "n-1", person_id: "p-me", title: "Le piden predicar en Lodi", body: dAdd(7), created_at: new Date().toISOString(), read_at: null });
+  visitors.push({ id: "vi-1", church_id: "o-oak", first_name: "Marcos", last_name: "Rivas", age: 34, sex: "M", phone: "(510) 555-0199", visits: 1, last_seen: dAdd(-7) },
+    { id: "vi-2", church_id: "o-oak", first_name: "Emma", last_name: "Rivas", age: 9, sex: "F", phone: null, visits: 3, last_seen: dAdd(-7) });
+  followups.push({ id: "fu-1", church_id: "o-oak", society_id: "s-oakland-varonil", kind: "visita", visitor_id: "vi-1", status: "pendiente", created_at: new Date(Date.now() - 9 * 864e5).toISOString() },
+    { id: "fu-2", church_id: "o-oak", society_id: "s-oakland-infantil", kind: "visita", visitor_id: "vi-2", status: "contactado", note: "Llamamos a su mamá", created_at: new Date(Date.now() - 3 * 864e5).toISOString() });
+  const last = services.filter((x) => x.church_id === "o-oak").sort((x, y) => y.service_date.localeCompare(x.service_date))[1];
+  if (last) { roll[last.id] = people.filter((p) => p.church_id === "o-oak").slice(0, 30).map((p) => p.id); rollTaken[last.id] = { present: roll[last.id].length, visitors: 2 }; svVisitors[last.id] = ["vi-1", "vi-2"]; }
+}
 const RPC = {
   report_stats: (a) => { const ch = orgs.filter((o) => o.kind === "church" && desc(a.p_org).includes(o.id) && (managed.has(o.id)));
     const mon = []; for (let d = a.p_from.slice(0, 7); d <= (a.p_to < dAdd(0) ? a.p_to : dAdd(0)).slice(0, 7); ) { mon.push(d); const x = new Date(d + "-15"); x.setMonth(x.getMonth() + 1); d = isoD(x).slice(0, 7); }
@@ -341,7 +360,75 @@ const RPC = {
       .map((p) => { const o = orgs.find((x) => x.id === p.organization_id); const ch = o.kind === "church" ? o : orgs.find((x) => x.id === o.parent_id);
         return { position_id: p.id, person_name: name(p.person_id), title: p.title, custom_title: p.custom_title || null, contact_email: p.contact_email || null, organization_id: o.id, org_name: o.name, org_kind: o.kind, subtype: o.subtype, church_name: ch && ch.kind === "church" ? ch.name : null, zone_name: "Zona Suroeste", country_name: "Administración Nacional Estados Unidos" }; }));
   },
+  // ---- Release 7 (practice) ----
+  society_save: (a) => { const p = a.p; window.__MOCK.calls.push(["society_save", p]); if (!managed.has(p.church_id || (orgs.find((o) => o.id === p.id) || {}).parent_id)) return err("Not allowed");
+    const v = { name: p.name, age_min: p.age_min === "" || p.age_min == null ? null : +p.age_min, age_max: p.age_max === "" || p.age_max == null ? null : +p.age_max, sex_rule: p.sex_rule || null };
+    if (v.age_min != null && v.age_max != null && v.age_max < v.age_min) return err("The highest age is below the lowest");
+    if (p.id) Object.assign(orgs.find((o) => o.id === p.id), v); else { const o = O("society", p.name, p.church_id, { ...v, subtype: p.name.toLowerCase() }); orgs.push(o); managed.add(o.id); } return ok("s"); },
+  services_list: (a) => { const isSoc = (orgs.find((o) => o.id === a.p_org) || {}).kind === "society"; const sc = new Set(desc(a.p_org));
+    return ok(services.filter((x) => (isSoc ? x.society_id === a.p_org : sc.has(x.church_id)) && x.service_date >= a.p_from && x.service_date <= a.p_to)
+      .sort((x, y) => y.service_date.localeCompare(x.service_date)).map((x) => { const k = rollTaken[x.id];
+        return { ...x, church: orgN(x.church_id), society: x.society_id ? orgN(x.society_id) : null, preacher: x.preacher_person ? name(x.preacher_person) : x.preacher_name,
+          total: x.men + x.women + x.youth + x.children + x.visitors, roll_taken: !!k, roll_present: k ? k.present : 0, roll_visitors: k ? k.visitors : 0,
+          can_edit: managed.has(x.church_id) || (role === "society" && x.society_id === "s-oakland-juvenil") }; })); },
+  service_save: (a) => { const p = a.p; window.__MOCK.calls.push(["service", p]);
+    if (!(p.citations || []).length || !p.citations[0].reference) return err("Enter at least the first Bible citation");
+    if (!p.preacher_person && !p.preacher_name) return err("Choose who preached");
+    const old = services.find((x) => x.id === p.id); const church = old ? old.church_id : p.church_id, soc = old ? old.society_id : (p.society_id || null);
+    if (!(managed.has(church) || (role === "society" && soc === "s-oakland-juvenil"))) return err("Not allowed");
+    const row = { ...p, church_id: church, society_id: soc, preacher_name: p.preacher_person ? null : p.preacher_name, preacher_person: p.preacher_person || null };
+    if (old) Object.assign(old, row); else { row.id = id("sv"); services.push(row); } return ok(row.id); },
+  service_roll_get: (a) => { const sv = services.find((x) => x.id === a.p_service); const grp = people.filter((pe) => pe.church_id === sv.church_id && pe.status === "active" && (!sv.society_id || memberships.some((m) => m.person_id === pe.id && m.organization_id === sv.society_id)));
+    const pres = roll[a.p_service] || [];
+    return ok({ taken: !!rollTaken[a.p_service], can_edit: managed.has(sv.church_id) || (role === "society" && sv.society_id === "s-oakland-juvenil"),
+      people: grp.map((pe) => ({ id: pe.id, name: pe.first_name + " " + pe.last_name, sex: pe.sex, present: pres.includes(pe.id), times: Object.values(roll).filter((r) => r.includes(pe.id)).length })),
+      visitors: (svVisitors[a.p_service] || []).map((vid) => { const v = visitors.find((x) => x.id === vid); return { id: v.id, name: v.first_name + (v.last_name ? " " + v.last_name : ""), age: v.age, visits: v.visits }; }) }); },
+  visitors_search: (a) => ok(visitors.filter((v) => v.church_id === a.p_church && (a.p_q || "").length >= 2 && (v.first_name + " " + (v.last_name || "")).toLowerCase().includes(a.p_q.toLowerCase())).map((v) => ({ id: v.id, name: v.first_name + (v.last_name ? " " + v.last_name : ""), age: v.age, visits: v.visits, last_seen: v.last_seen }))),
+  service_roll_save: (a) => { window.__MOCK.calls.push(["roll", a]); const sv = services.find((x) => x.id === a.p_service); let nv = 0, fu = 0;
+    roll[a.p_service] = [...a.p_present]; svVisitors[a.p_service] = [];
+    for (const v of a.p_visitors) { let vid = v.id;
+      if (vid) { const x = visitors.find((y) => y.id === vid); x.visits += 1; }
+      else { if (!v.first_name) return err("Enter the visitor's name"); vid = id("vi"); const age = v.age === "" || v.age == null ? null : +v.age;
+        visitors.push({ id: vid, church_id: sv.church_id, first_name: v.first_name, last_name: v.last_name || null, age, sex: v.sex || null, phone: v.phone || null, visits: 1, last_seen: sv.service_date }); nv++;
+        const soc = societyFor(sv.church_id, age, v.sex) || sv.society_id; followups.push({ id: id("fu"), church_id: sv.church_id, society_id: soc, kind: "visita", visitor_id: vid, status: "pendiente", created_at: new Date().toISOString() }); fu++; }
+      svVisitors[a.p_service].push(vid); }
+    rollTaken[a.p_service] = { present: a.p_present.length, visitors: a.p_visitors.length }; return ok({ present: a.p_present.length, new_visitors: nv, followups: fu }); },
+  followups_list: (a) => { const isSoc = (orgs.find((o) => o.id === a.p_org) || {}).kind === "society";
+    return ok(followups.filter((f) => (isSoc ? f.society_id === a.p_org : desc(a.p_org).includes(f.church_id)) && (!a.p_open || f.status !== "cerrado")).map((f) => {
+      const v = visitors.find((x) => x.id === f.visitor_id), pe = people.find((x) => x.id === f.person_id);
+      return { ...f, name: pe ? pe.first_name + " " + pe.last_name : v.first_name + (v.last_name ? " " + v.last_name : ""), phone: pe ? pe.phone : v.phone, age: v ? v.age : null, visits: v ? v.visits : null,
+        society: f.society_id ? orgN(f.society_id) : null, church: orgN(f.church_id), updated_at: f.created_at, overdue: f.status === "pendiente" && Date.now() - Date.parse(f.created_at) > 7 * 864e5 }; })); },
+  followup_update: (a) => { window.__MOCK.calls.push(["followup", a]); Object.assign(followups.find((f) => f.id === a.p_id), { status: a.p_status, note: a.p_note || null, updated_name: name("p-me") }); return ok(null); },
+  followup_summary: (a) => { const g = {}; followups.filter((f) => f.church_id === a.p_church && f.status !== "cerrado").forEach((f) => { const k = f.society_id || "none";
+      g[k] = g[k] || { society_id: f.society_id || null, society: f.society_id ? orgN(f.society_id) : "Iglesia", pending: 0, contacted: 0, visited: 0, overdue: 0, new_visitors: 0 };
+      if (f.status === "pendiente") g[k].pending++; if (f.status === "contactado") g[k].contacted++; if (f.status === "visitado") g[k].visited++;
+      if (f.status === "pendiente" && Date.now() - Date.parse(f.created_at) > 7 * 864e5) g[k].overdue++; if (f.kind === "visita") g[k].new_visitors++; }); return ok(Object.values(g)); },
+  attendance_days: (a) => { const days = [...new Set(services.filter((x) => x.church_id === a.p_church && x.service_date <= dAdd(0)).map((x) => x.service_date))].sort().slice(-(a.p_days || 12));
+    return ok(days.map((d) => { const sv = services.filter((x) => x.church_id === a.p_church && x.service_date === d);
+      return { day: d, counted: Math.max(0, ...sv.filter((x) => !x.society_id).map((x) => x.men + x.women + x.youth + x.children + x.visitors)), in_rolls: new Set(sv.flatMap((x) => roll[x.id] || [])).size, visitors: new Set(sv.flatMap((x) => svVisitors[x.id] || [])).size, services: sv.length }; })); },
+  person_set_preaches: (a) => { window.__MOCK.calls.push(["preaches", a]); people.find((p) => p.id === a.p_person).preaches = a.p_on; return ok(null); },
+  preachers_list: (a) => ok(people.filter((p) => p.preaches && p.status === "active").map((p) => ({ id: p.id, name: p.first_name + " " + p.last_name, church: orgN(p.church_id), own: p.church_id === a.p_church,
+    busy: assignments.filter((x) => x.preacher_person === p.id && x.service_date === a.p_date && ["pendiente", "confirmado"].includes(x.status)).map((x) => orgN(x.church_id)).join(", ") || null,
+    unavailable: away.some((u) => u.person_id === p.id && a.p_date >= u.from_date && a.p_date <= u.to_date), upcoming: 0 }))),
+  preaching_list: (a) => ok(assignments.filter((x) => desc(a.p_org).includes(x.church_id) && x.service_date >= a.p_from && x.service_date <= a.p_to).sort((x, y) => x.service_date.localeCompare(y.service_date))
+    .map((x) => ({ ...x, church: orgN(x.church_id), preacher: name(x.preacher_person), preacher_church: orgN(people.find((p) => p.id === x.preacher_person).church_id), can_edit: managed.has(x.church_id) }))),
+  preaching_assign: (a) => { const p = a.p; window.__MOCK.calls.push(["assign", p]); if (!managed.has(p.church_id)) return err("Not allowed");
+    if (assignments.some((x) => x.preacher_person === p.preacher_person && x.service_date === p.service_date && ["pendiente", "confirmado"].includes(x.status))) return err("This preacher already has a preaching that day");
+    if (away.some((u) => u.person_id === p.preacher_person && p.service_date >= u.from_date && p.service_date <= u.to_date)) return err("This preacher is not available that day");
+    assignments.push({ id: id("pa"), church_id: p.church_id, service_date: p.service_date, service_time: p.service_time || null, service_type: p.service_type || "sabado", preacher_person: p.preacher_person, status: "pendiente", note: p.note || null, requested_name: name("p-me") });
+    notices.unshift({ id: id("n"), person_id: p.preacher_person, title: "Le piden predicar en " + orgN(p.church_id), body: p.service_date, created_at: new Date().toISOString(), read_at: null }); return ok("pa"); },
+  preaching_cancel: (a) => { Object.assign(assignments.find((x) => x.id === a.p_id), { status: "cancelado" }); return ok(null); },
+  my_preaching: () => ok(myAssign().map((x) => ({ ...x, church: orgN(x.church_id) }))),
+  preaching_answer: (a) => { window.__MOCK.calls.push(["answer", a]); const x = assignments.find((y) => y.id === a.p_id); if (!a.p_accept && !a.p_note) return err("Enter the reason");
+    Object.assign(x, { status: a.p_accept ? "confirmado" : "rechazado", answer_note: a.p_note || null }); return ok(null); },
+  my_unavailable: () => ok(away.filter((u) => u.person_id === "p-me")),
+  unavailable_add: (a) => { if (a.p_to < a.p_from) return err("Check the dates"); away.push({ id: id("aw"), person_id: "p-me", from_date: a.p_from, to_date: a.p_to, note: a.p_note }); return ok("aw"); },
+  unavailable_remove: (a) => { const i = away.findIndex((u) => u.id === a.p_id); if (i >= 0) away.splice(i, 1); return ok(null); },
+  my_notices: () => ok(notices.filter((n) => n.person_id === "p-me")),
+  my_notices_read: () => { notices.forEach((n) => { n.read_at = n.read_at || new Date().toISOString(); }); return ok(null); },
 };
+{ const baseCtx = RPC.app_context; RPC.app_context = () => { const base = baseCtx().data;
+  return ok({ ...base, person: base.person ? { ...base.person, preaches: role === "local" } : null, my_preaching: myAssign().filter((x) => ["pendiente", "confirmado"].includes(x.status)).length, notices_unread: notices.filter((n) => !n.read_at).length }); }; }
 
 export function createClient() {
   const listeners = [];
