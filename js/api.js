@@ -58,9 +58,10 @@ async function driveCall(action, init) {
   return r;
 }
 /** purpose: "photo" | "person_document" | "org_document". Returns the new file's id. */
-const practiceFiles = new Map();
+const practiceFiles = new Map(), practiceDocs = [];
 export async function fileUpload(purpose, { person = null, org = null }, file) {
-  if (PRACTICE) { const id = crypto.randomUUID(); practiceFiles.set(id, URL.createObjectURL(file)); return id; }
+  if (PRACTICE) { const id = crypto.randomUUID(); practiceFiles.set(id, URL.createObjectURL(file));
+    practiceDocs.unshift({ id, purpose, person, org, name: file.name, mime: file.type, size_bytes: file.size, created_at: new Date().toISOString() }); return id; }
   const form = new FormData();
   form.append("purpose", purpose); if (person) form.append("person", person); if (org) form.append("org", org);
   form.append("file", file, safeFileName(file.name));
@@ -74,8 +75,9 @@ export async function fileUrl(id) {
   const blob = await (await fetch(`${DRIVE_FN}?action=open&id=${encodeURIComponent(id)}`, { headers: await driveHeaders() }).then((r) => { if (!r.ok) throw new Error("Not found"); return r; })).blob();
   const url = URL.createObjectURL(blob); opened.set(id, url); return url;
 }
-export const fileRemove = async (id) => { if (PRACTICE) { practiceFiles.delete(id); return; } await driveCall("remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); opened.delete(id); };
-export const filesList = (person, org) => rpc("files_list", { p_person: person || null, p_org: org || null });
+export const fileRemove = async (id) => { if (PRACTICE) { practiceFiles.delete(id); practiceDocs.splice(practiceDocs.findIndex((d) => d.id === id), 1); return; } await driveCall("remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); opened.delete(id); };
+export const filesList = async (person, org) => (PRACTICE ? practiceDocs.filter((d) => d.purpose !== "photo" && (person ? d.person === person : d.org === org))
+  : rpc("files_list", { p_person: person || null, p_org: org || null }));
 
 export async function photoUpload(_churchId, personId, file) {
   return "file:" + (await fileUpload("photo", { person: personId }, file));
@@ -121,3 +123,5 @@ export const accessBlock = (person, on, reason) => rpc("access_block", { p_perso
 export const settingsGet = () => rpc("settings_get");
 export const settingsDomain = (domain, active) => rpc("settings_domain", { p_domain: domain, p_active: active });
 export const settingsAdmin = (email, on) => rpc("settings_admin", { p_email: email, p_on: on });
+export const peopleImport = (church, rows) => rpc("people_import", { p_church: church, p_rows: rows });
+export const personPositions = async (personId) => must(await sb.from("positions").select("id,organization_id,title,custom_title,start_date,end_date,end_reason").eq("person_id", personId));

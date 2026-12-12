@@ -77,9 +77,11 @@ check("photo recorded on the person as a Drive file, with consent", (await calls
 check("society membership saved", (await calls(page, "membership")).some((m) => m.p_org === "s-oakland-infantil" && m.p_on));
 await page.waitForFunction(() => document.querySelectorAll("#tbl tbody tr").length === 6);
 check("new member appears in the list", true);
-await page.locator("#tbl tbody tr", { hasText: "León" }).first().click(); await page.waitForSelector("dialog[open] #pf");
+await page.locator("#tbl tbody tr", { hasText: "León" }).first().click(); await page.waitForSelector(".person-head");
+check("member's own page opens", (await page.textContent(".person-head h2")).includes("Rut León") && (await page.textContent("#view")).includes("Familia"));
+await page.click("#edit"); await page.waitForSelector("dialog[open] #pf");
 await page.waitForSelector('dialog[open] img[src^="blob:"]', { timeout: 5000 }).catch(() => {});
-check("saved photo is shown from Drive", (await page.locator('dialog[open] img[src^="blob:"]').count()) === 1 && (await calls(page, "drive")).some((c) => c.action === "open" && c.auth));
+check("saved photo is shown from Drive", (await page.locator('dialog[open] img[src^="blob:"], .ph-photo[src^="blob:"]').count()) >= 1 && (await calls(page, "drive")).some((c) => c.action === "open" && c.auth));
 await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
 
 await page.click('#subnav a[href$="sociedades"]'); await page.waitForSelector("[data-org]");
@@ -178,7 +180,7 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 { const { page, errors } = await open("role=local", "#/inicio"); await page.waitForSelector(".kpis");
   check("Inicio: this week, notices and recent changes", (await page.textContent("#view")).includes("Esta semana") && (await page.textContent("#view")).includes("Cambios recientes"));
   await page.goto(base + "/?role=local#/personas/miembros"); await page.waitForSelector("#tbl table");
-  await page.locator("#tbl tbody tr", { hasText: "Marta" }).first().click(); await page.waitForSelector("dialog[open] #pf");
+  await page.locator("#tbl tbody tr", { hasText: "Marta" }).first().click(); await page.waitForSelector("#edit"); await page.click("#edit"); await page.waitForSelector("dialog[open] #pf");
   await page.fill("dialog input[name=phone]", "(510) 555-0199"); await page.fill("dialog input[name=reason]", "Nuevo teléfono"); await page.click("dialog [type=submit]");
   await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   check("member change sends the reason", (await calls(page, "person_save")).some((p) => p.reason === "Nuevo teléfono"));
@@ -206,6 +208,37 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("settings run: no errors", !errors.length, errors.join(" | ")); }
 { const { page } = await open("role=society", "#/inicio"); await page.waitForSelector(".kpis");
   await page.click("#profile-btn"); check("society secretary has no Accesos link", (await page.locator(".pp-link").count()) === 0); }
+
+// 10 import from a spreadsheet, download and print
+{ const { page, errors } = await open("role=local", "#/personas/miembros"); await page.waitForSelector("#tbl table");
+  const dl = page.waitForEvent("download"); await page.click("[data-dl]"); const d = await dl;
+  const text = fs.readFileSync(await d.path(), "utf8");
+  check("members list downloads as a spreadsheet", d.suggestedFilename().endsWith(".csv") && text.includes("Marta Ríos") && text.startsWith("\uFEFF"));
+  await page.evaluate(() => { window.print = () => { window.__printed = document.getElementById("print-area")?.textContent || ""; }; });
+  await page.click("[data-print]"); await page.waitForFunction(() => window.__printed);
+  check("members list prints with the church name", (await page.evaluate(() => window.__printed)).includes("Oakland"));
+  await page.click("#imp"); await page.waitForSelector("dialog[open] #file");
+  const csv = "Nombre;Apellido;Sexo;Fecha de nacimiento;Familia;Sociedad;Color favorito\nJulia;Soto;Mujer;21/03/1990;Familia Soto;Femenil;azul\nPablo;Soto;H;1988-13-40;Familia Soto;Varonil;rojo\n;Sinnombre;;;;;\nMarta;Ríos;F;;;;";
+  await page.setInputFiles("dialog #file", { name: "miembros.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.waitForSelector("dialog #go");
+  const prev = await page.textContent("dialog #prev");
+  check("import preview checks every row", prev.includes("4 filas") && prev.includes("Falta nombre") && prev.includes("no se entiende") && prev.includes("Color favorito"));
+  await page.click("dialog #go"); await page.waitForFunction(() => document.querySelector("dialog #prev").textContent.includes("Listo"));
+  const imp = (await calls(page, "import"))[0];
+  check("import saves families, societies and day/month dates", imp.p_rows.length === 3 && imp.p_rows[0].birth_date === "1990-03-21" && imp.p_rows[0].sex === "F" && imp.p_rows[0].family === "Familia Soto" && imp.p_rows[1].birth_date === "");
+  check("people already there are not duplicated", (await page.textContent("dialog #prev")).includes("1 ya estaban"));
+  await page.keyboard.press("Escape"); await page.waitForFunction(() => document.querySelector("#tbl")?.textContent.includes("Julia Soto"));
+  check("imported people appear in the list", true);
+  check("import run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("role=local", "#/personas/miembros"); await page.waitForSelector("#tbl table"); await page.click("#imp");
+  const xlsx = fs.readFileSync(path.join(root, "tests/fixtures/miembros.xlsx"));
+  await page.setInputFiles("dialog #file", { name: "miembros.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: xlsx });
+  await page.waitForSelector("dialog #go");
+  check("reads an Excel file without any outside library", (await page.textContent("dialog #prev")).includes("2 filas") && (await page.textContent("dialog #prev")).includes("Elena"));
+  await page.click("dialog #go"); await page.waitForFunction(() => document.querySelector("dialog #prev").textContent.includes("Listo"));
+  const imp = (await calls(page, "import"))[0];
+  check("Excel dates become real dates", imp.p_rows[0].birth_date === "1975-06-30");
+  check("excel run: no errors", !errors.length, errors.join(" | ")); }
 
 // 8 practice mode: no sign-in, sample data, never calls the real database
 { const { page, errors } = await open("out=1"); await page.waitForSelector("#practice-btn");

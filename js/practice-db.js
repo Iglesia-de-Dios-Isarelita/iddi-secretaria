@@ -129,6 +129,16 @@ const t2 = (x) => ({ encargado: "Encargado", suplente: "Suplente", secretario: "
 const grants = [];
 const blocked = new Map();
 const RPC = {
+  people_import: (a) => { window.__MOCK.calls.push(["import", a]); if (!managed.has(a.p_church)) return err("Not allowed");
+    let created = 0, skipped = 0; const errors = [];
+    for (const r of a.p_rows) {
+      if (!r.first_name || !r.last_name) { errors.push({ row: r._row, message: "Enter first and last name" }); continue; }
+      if (people.some((p) => p.church_id === a.p_church && p.first_name.toLowerCase() === r.first_name.toLowerCase() && p.last_name.toLowerCase() === r.last_name.toLowerCase() && (p.birth_date || "") === (r.birth_date || ""))) { skipped++; errors.push({ row: r._row, message: "already" }); continue; }
+      let fid = null; if (r.family) { const f = families.find((x) => x.church_id === a.p_church && x.name.toLowerCase() === r.family.toLowerCase()); fid = f ? f.id : id("f"); if (!f) families.push({ id: fid, church_id: a.p_church, name: r.family }); }
+      const { family, societies, _row, ...rest } = r; const n = P(a.p_church, r.first_name, r.last_name, { ...rest, family_id: fid }); n.id = id("p"); people.push(n); created++;
+      for (const s of (societies || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)) { const o = orgs.find((x) => x.parent_id === a.p_church && (x.subtype === s || x.name.toLowerCase() === s || x.name.toLowerCase() === "sociedad " + s)); if (o) memberships.push({ person_id: n.id, organization_id: o.id }); }
+    }
+    logIt("import", "organization", a.p_church, {}, a.p_church); return ok({ created, skipped, errors }); },
   history: (a) => { const scope = a.p_org ? new Set(desc(a.p_org)) : null;
     return ok(auditLog.filter((r) => (a.p_person ? r.entity_id === a.p_person || r.details.person === a.p_person || positions.some((p) => p.id === r.entity_id && p.person_id === a.p_person) : !scope || !r.organization_id || scope.has(r.organization_id) || r.organization_id === "o-zsw"))
       .filter((r) => !a.p_entity || r.entity === a.p_entity).slice(0, a.p_limit || 200).map((r) => ({ ...r, what: whatOf(r), org_name: r.organization_id ? (orgs.find((o) => o.id === r.organization_id) || {}).name : null }))); },
