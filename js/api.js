@@ -37,13 +37,43 @@ export async function peopleIn(orgId) {
 export const person = async (id) => must(await sb.from("people").select("*").eq("id", id).single());
 export const personSave = (p) => rpc("person_save", { p });
 export const photoSet = (person, path, consent) => rpc("person_photo_set", { p_person: person, p_path: path, p_consent: consent });
-export async function photoUpload(churchId, personId, file) {
-  const path = `${churchId}/${personId}-${Date.now()}-${safeFileName(file.name)}`;
-  must(await sb.storage.from("photos").upload(path, file, { contentType: file.type }));
-  return path;
+// ---- files: kept in the church's Google Shared drive through the "drive" Edge Function ----
+// The database checks every save and every view; photos stay visible to administrators only.
+const DRIVE_FN = `${SUPABASE_URL}/functions/v1/drive`;
+async function driveHeaders() {
+  const s = await auth.session();
+  if (!s) throw new Error("Not allowed");
+  return { Authorization: `Bearer ${s.access_token}`, apikey: SUPABASE_PUBLISHABLE_KEY };
+}
+async function driveCall(action, init) {
+  const r = await fetch(`${DRIVE_FN}?action=${action}`, { ...init, headers: { ...(await driveHeaders()), ...(init.headers || {}) } });
+  if (!r.ok) { let m = "Upload failed"; try { m = (await r.json()).error || m; } catch (e) { /* not JSON */ } throw new Error(m); }
+  return r;
+}
+/** purpose: "photo" | "person_document" | "org_document". Returns the new file's id. */
+export async function fileUpload(purpose, { person = null, org = null }, file) {
+  const form = new FormData();
+  form.append("purpose", purpose); if (person) form.append("person", person); if (org) form.append("org", org);
+  form.append("file", file, safeFileName(file.name));
+  return (await (await driveCall("upload", { method: "POST", body: form })).json()).file_id;
+}
+const opened = new Map();
+/** A short-lived address for showing or downloading a file in this browser tab. */
+export async function fileUrl(id) {
+  if (opened.has(id)) return opened.get(id);
+  const blob = await (await fetch(`${DRIVE_FN}?action=open&id=${encodeURIComponent(id)}`, { headers: await driveHeaders() }).then((r) => { if (!r.ok) throw new Error("Not found"); return r; })).blob();
+  const url = URL.createObjectURL(blob); opened.set(id, url); return url;
+}
+export const fileRemove = async (id) => { await driveCall("remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); opened.delete(id); };
+export const filesList = (person, org) => rpc("files_list", { p_person: person || null, p_org: org || null });
+
+export async function photoUpload(_churchId, personId, file) {
+  return "file:" + (await fileUpload("photo", { person: personId }, file));
 }
 export async function photoUrl(path) {
-  return must(await sb.storage.from("photos").createSignedUrl(path, 300)).signedUrl;
+  if (!path) return "";
+  if (path.startsWith("file:")) return fileUrl(path.slice(5));
+  return must(await sb.storage.from("photos").createSignedUrl(path, 300)).signedUrl; // photos saved before Drive
 }
 
 // ---- families and societies ----

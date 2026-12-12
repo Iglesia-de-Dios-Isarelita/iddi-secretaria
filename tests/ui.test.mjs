@@ -19,6 +19,16 @@ async function open(query, hash = "", viewport = { width: 1280, height: 900 }) {
   page.on("console", (m) => { if (m.type() === "error" && !/favicon|404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.route("**/cdn.jsdelivr.net/**", (r) => r.fulfill({ contentType: "text/javascript", body: mock }));
   await page.route(/iglesiadediosisraelita\.org|vercel-storage\.com/, (r) => r.abort());
+  // stand-in for the Google Drive connector
+  await page.route("**/functions/v1/drive?**", async (r) => {
+    const u = new URL(r.request().url()), a = u.searchParams.get("action");
+    const hasAuth = (r.request().headers().authorization || "").startsWith("Bearer ");
+    await page.evaluate(([a, h, body]) => window.__MOCK.calls.push(["drive", { action: a, auth: h, body }]), [a, hasAuth, a === "upload" ? (r.request().postData() || "").slice(0, 2000) : ""]).catch(() => {});
+    if (!hasAuth) return r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"Not allowed"}' });
+    if (a === "upload") return r.fulfill({ contentType: "application/json", body: '{"file_id":"11111111-2222-3333-4444-555555555555"}' });
+    if (a === "open") return r.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") });
+    return r.fulfill({ contentType: "application/json", body: '{"ok":true}' });
+  });
   await page.goto(base + "/?" + query + hash);
   return { page, errors };
 }
@@ -61,10 +71,16 @@ await page.check("dialog input[name=consent]"); await page.click("dialog [type=s
 await page.waitForFunction(() => !document.querySelector("dialog[open]"));
 const saved = (await calls(page, "person_save")).at(-1);
 check("member saved with church, family and details", saved.church_id === "o-oak" && saved.first_name === "Rut" && /^f-/.test(saved.family_id) && saved.birth_date === "2015-04-02");
-check("society membership and photo saved", (await calls(page, "membership")).some((m) => m.p_org === "s-oakland-infantil" && m.p_on) && (await calls(page, "photo")).length === 1 && (await calls(page, "upload"))[0].startsWith("o-oak/"));
+const drv = (await calls(page, "drive")).find((c) => c.action === "upload");
+check("photo goes to Google Drive, signed in, as a photo of this person", !!drv && drv.auth && drv.body.includes('name="purpose"') && drv.body.includes("photo") && drv.body.includes(saved.id || "p-"));
+check("photo recorded on the person as a Drive file, with consent", (await calls(page, "photo")).some((p) => p.p_path === "file:11111111-2222-3333-4444-555555555555" && p.p_consent));
+check("society membership saved", (await calls(page, "membership")).some((m) => m.p_org === "s-oakland-infantil" && m.p_on));
 await page.waitForFunction(() => document.querySelectorAll("#tbl tbody tr").length === 6);
 check("new member appears in the list", true);
-await page.keyboard.press("Escape");
+await page.locator("#tbl tbody tr", { hasText: "León" }).first().click(); await page.waitForSelector("dialog[open] #pf");
+await page.waitForSelector('dialog[open] img[src^="blob:"]', { timeout: 5000 }).catch(() => {});
+check("saved photo is shown from Drive", (await page.locator('dialog[open] img[src^="blob:"]').count()) === 1 && (await calls(page, "drive")).some((c) => c.action === "open" && c.auth));
+await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
 
 await page.click('#subnav a[href$="sociedades"]'); await page.waitForSelector("[data-org]");
 check("four societies shown", (await page.locator("[data-org]").count()) === 4);

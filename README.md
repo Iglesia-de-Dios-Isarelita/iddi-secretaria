@@ -19,6 +19,13 @@ Obreros and Congregación (coming releases) read the same database.
 - Churches and structure for zone level and above.
 - Sign-in: Google, approved church domains only, and only people who hold a position (plus the Master Administrator).
 
+## Files in Google Drive
+Photos and documents are kept in the church's Google Shared drive, in folders by country, zone, church and person,
+created automatically. The `drive` Edge Function (supabase/functions/drive) talks to Google with a robot account;
+the database (`file_begin`, `file_finish`, `file_open`, `file_remove`) decides who may save or see each file.
+Secrets in Supabase: `GOOGLE_SERVICE_ACCOUNT` (the robot's JSON key) and `DRIVE_ID` (the Shared drive or a folder in it).
+The robot is a Content manager, so removed files go to the Shared drive's trash (recoverable for 30 days).
+
 ## Run and test
 - Static site, no build step: `python3 -m http.server 8080`.
 - Browser test with a stand-in database: `NODE_PATH=$(npm root -g) node tests/ui.test.mjs`.
