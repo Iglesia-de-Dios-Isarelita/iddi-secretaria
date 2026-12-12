@@ -96,8 +96,8 @@ check("secretary sees the board read-only", (await page.locator("[data-assign]")
 await page.click('#subnav a[href$="directorio"]'); await page.waitForSelector("#res");
 await page.selectOption("select[name=subtype]", "juvenil"); await page.waitForFunction(() => document.querySelector("#res").textContent.includes("juvenil@"));
 check("directory finds the Juvenil secretary", true);
-await page.click('.side [data-group="correspondencia"]'); await page.waitForSelector(".soon");
-check("later sections say which release brings them", (await page.textContent(".soon")).includes("entrega 4"));
+await page.click('.side [data-group="informes"]'); await page.click('#subnav a[href$="tendencias"]'); await page.waitForSelector(".soon");
+check("later sections say which release brings them", (await page.textContent(".soon")).includes("entrega 6"));
 // profile menu: name, preferences, feedback
 await page.click("#profile-btn"); await page.waitForSelector("#profile-pop:not([hidden])");
 check("profile menu shows name, email and position", (await page.textContent(".pp-head")).includes("Salomón Hernández") && (await page.textContent(".pp-head")).includes("me@iddioakland.org"));
@@ -274,6 +274,60 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 { const { page, errors } = await open("role=society", "#/cultos/cultos"); await page.waitForSelector("#view .empty, #view .card");
   check("society secretary: no services screen without a church", true);
   check("society run: no errors", !errors.length, errors.join(" | ")); }
+
+// 12 release 4: circulars, library, literature orders
+{ const { page, errors } = await open("practica=1&role=local", "#/correspondencia/circulares"); await page.waitForSelector("li[data-id]");
+  check("local church sees received circulars, newest first", (await page.textContent("#view")).includes("CIR-CZ-2026-007") && !(await page.isVisible("[data-tab=out]")));
+  await page.locator("li[data-id]").first().click(); await page.waitForSelector("dialog[open] #af");
+  check("circular text keeps its line breaks", (await page.textContent("dialog .letter-body")).includes("Paz a vosotros"));
+  await page.fill("dialog input[name=note]", "Leída el sábado"); await page.click("dialog #af [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const ak = (await calls(page, "ack"))[0];
+  check("local secretary acknowledges for Oakland with a note", ak && ak.p_church === "o-oak" && ak.p_note === "Leída el sábado");
+  await page.waitForSelector(".badge.ok"); check("the circular shows as acknowledged", (await page.locator("li[data-id]").first().textContent()).includes("Recibida"));
+  await page.goto(base + "/?practica=1&role=local#/correspondencia/biblioteca"); await page.waitForSelector(".doc-list");
+  const lib = await page.textContent("#view");
+  check("library shows national, zone and international documents", lib.includes("CN-2026-014") && lib.includes("Escuela Sabática") && lib.includes("Manual de doctrina"));
+  check("repealed agreements are hidden until asked", !lib.includes("CN-2025-031") && lib.includes("1 derogado"));
+  check("a church secretary cannot publish", !(await page.isVisible("#new")));
+  await page.click("#rep"); await page.waitForFunction(() => document.querySelector("#view").textContent.includes("CN-2025-031"));
+  check("repealed agreement shows why", (await page.textContent("#view")).includes("Reemplazado por CN-2026-003"));
+  await page.click('[data-cat="leccion"]'); await page.waitForFunction(() => document.querySelectorAll(".doc-list > li").length === 1);
+  check("library filters by kind", true);
+  await page.goto(base + "/?practica=1&role=local#/correspondencia/literatura"); await page.waitForSelector("#new");
+  check("the shipped order can be marked received", await page.isVisible("[data-st=recibido]"));
+  await page.click("#new"); await page.waitForSelector("dialog[open] input.qty");
+  await page.locator("dialog input.qty").first().fill("25");
+  check("estimated total adds itself up", (await page.textContent("dialog #tot")).includes("87.50"));
+  await page.click("dialog #add"); await page.fill("dialog [name=fname]", "Himnarios de bolsillo"); await page.fill("dialog [name=fqty]", "4");
+  await page.click("dialog #of [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const od = (await calls(page, "order"))[0];
+  check("order saved from the zone with a catalogue item and a free item", od.supplier_id === "o-zsw" && od.lines.length === 2 && od.lines[0].quantity === 25 && od.lines[1].name === "Himnarios de bolsillo");
+  await page.goto(base + "/?practica=1&role=local#/correspondencia/cartas"); await page.waitForSelector(".soon");
+  check("official letters wait for signatures", (await page.textContent(".soon")).includes("firma"));
+  check("release 4 local run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=zone", "#/correspondencia/circulares"); await page.waitForSelector("[data-tab=out]");
+  await page.click("[data-tab=out]"); await page.waitForSelector(".ack-meter");
+  check("zone sees how many churches acknowledged", (await page.textContent(".ack-meter")).includes("1/"));
+  await page.locator("li[data-id]").first().click(); await page.waitForSelector("dialog[open] table");
+  check("zone sees which churches have not acknowledged", (await page.textContent("dialog table")).includes("Sin abrir") && (await page.textContent("dialog table")).includes("Ruth Medina"));
+  await page.click("dialog [data-close]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  await page.click("#new"); await page.waitForSelector("dialog[open] #cf");
+  await page.fill("dialog input[name=title]", "Ayuno de zona"); await page.fill("dialog textarea[name=body]", "Ayuno el primer sábado.");
+  await page.check("dialog [name=audience][value=chosen]"); await page.click("dialog [type=submit]");
+  check("choosing churches requires at least one", await page.isVisible("dialog #err"));
+  await page.locator("dialog [name=church]").first().check(); await page.click("dialog [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const cs = (await calls(page, "circular"))[0];
+  check("circular sent from the zone to one chosen church", cs.organization_id === "o-zsw" && cs.audience === "chosen" && cs.churches.length === 1);
+  await page.goto(base + "/?practica=1&role=zone#/correspondencia/biblioteca"); await page.waitForSelector("#new");
+  await page.click("#new"); await page.fill("dialog input[name=title]", "Acuerdo de prueba"); await page.click("dialog #lf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const lb = (await calls(page, "library"))[0];
+  check("zone publishes an agreement; the number fills itself in", lb.organization_id === "o-zsw" && lb.category === "acuerdo" && lb.number === "");
+  await page.goto(base + "/?practica=1&role=zone#/correspondencia/literatura"); await page.waitForSelector("[data-tab=supplier]");
+  await page.click("[data-tab=supplier]"); await page.waitForSelector("li[data-order]");
+  check("zone sees the orders it received", (await page.textContent("#view")).includes("LIT-2026-0003"));
+  await page.click("[data-tab=catalog]"); await page.waitForSelector("[data-item]");
+  check("zone keeps its catalogue", (await page.locator("[data-item]").count()) === 2);
+  check("release 4 zone run: no errors", !errors.length, errors.join(" | ")); }
 
 // 8 practice mode: no sign-in, sample data, never calls the real database
 { const { page, errors } = await open("out=1"); await page.waitForSelector("#practice-btn");

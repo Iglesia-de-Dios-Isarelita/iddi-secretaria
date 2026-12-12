@@ -143,12 +143,70 @@ if (window.__PRACTICE) {
   ceremonies.push({ id: "cr-1", church_id: "o-oak", kind: "bautismo", ceremony_date: dAdd(-40), person_id: "p-luis", officiant: "Hno. Daniel Pérez", place: "Río Russian", parents: null, notes: null },
     { id: "cr-2", church_id: "o-oak", kind: "presentacion", ceremony_date: dAdd(-12), person_id: people.find((p) => p.first_name === "Isaac").id, officiant: "Hno. Daniel Pérez", place: "Iglesia de Oakland", parents: "Jonathan y Karla Flores", notes: null });
 }
+// release 4: library, circulars, literature
+const libDocs = [], circs = [], circTargets = [], litItems = [], litOrders = [];
+const ancOf = (oid) => { const out = []; let o = orgs.find((x) => x.id === oid); while (o) { out.push(o.id); o = orgs.find((x) => x.id === o.parent_id); } return out; };
+const canPub = (oid) => managed.has(oid) && ["zone", "national", "international"].includes((orgs.find((o) => o.id === oid) || {}).kind);
+const seesOrg = (oid) => role === "master" || (role === "society" ? ["s-oakland-juvenil"] : [...managed]).some((m) => ancOf(m).includes(oid));
+const orgN = (oid) => (orgs.find((o) => o.id === oid) || {}).name;
+if (window.__PRACTICE) {
+  const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
+  libDocs.push({ id: "ld-1", organization_id: "o-usa", category: "acuerdo", title: "Uso del uniforme en cultos especiales", number: "CN-2026-014", session: "Concilio Nacional 2026", status: "vigente", lang: "es", published_on: dAdd(-60), description: "Aplica a coros y directivas." },
+    { id: "ld-2", organization_id: "o-usa", category: "acuerdo", title: "Horario de la Santa Cena", number: "CN-2025-031", session: "Concilio Nacional 2025", status: "derogado", status_note: "Reemplazado por CN-2026-003", lang: "es", published_on: dAdd(-400) },
+    { id: "ld-3", organization_id: "o-zsw", category: "leccion", title: "Lección de Escuela Sabática", period: "2027 · 1er trimestre", status: "vigente", lang: "ambos", published_on: dAdd(-5), link: "https://drive.google.com/" },
+    { id: "ld-4", organization_id: "o-int", category: "doctrinal", title: "Manual de doctrina: puntos de fe", status: "vigente", lang: "es", published_on: dAdd(-200) },
+    { id: "ld-5", organization_id: "o-zsw", category: "reglamento", title: "Reglamento de la Sociedad Juvenil de zona", number: "CZ-R-2026-001", status: "vigente", lang: "es", published_on: dAdd(-90) });
+  circs.push({ id: "ci-1", organization_id: "o-zsw", number: "CIR-CZ-2026-007", title: "Convención de zona en Lodi", body: "Amados hermanos:\n\nLes recordamos que la convención de zona será en Lodi. Favor de confirmar cuántos hermanos asistirán.\n\nPaz a vosotros.", audience: "all", ack_by: dAdd(10), sent_at: ago(3), sent_by_name: "Joel Navarro" },
+    { id: "ci-2", organization_id: "o-usa", number: "CIR-CN-2026-021", title: "Informe anual de membresía", body: "Cada iglesia debe enviar su informe anual antes del 31 de enero.", audience: "all", ack_by: null, sent_at: ago(15), sent_by_name: "Secretaría Nacional" });
+  orgs.filter((o) => o.kind === "church").forEach((c) => { circTargets.push({ circular_id: "ci-1", church_id: c.id, read_at: c.id === "o-lodi" ? ago(2) : null, ack_at: c.id === "o-lodi" ? ago(2) : null, ack_name: c.id === "o-lodi" ? "Ruth Medina" : null });
+    circTargets.push({ circular_id: "ci-2", church_id: c.id, read_at: ago(10), ack_at: ago(10), ack_name: "Salomón Hernández", ack_note: "Se leyó el sábado" }); });
+  litItems.push({ id: "li-1", organization_id: "o-zsw", name: "Lección de Escuela Sabática · 1er trimestre 2027", code: "ES-27-1", price: 3.5, lang: "es", active: true },
+    { id: "li-2", organization_id: "o-zsw", name: "Lección para niños · 1er trimestre 2027", code: "EN-27-1", price: 2.75, lang: "es", active: true },
+    { id: "li-3", organization_id: "o-usa", name: "Himnario «Cantad alegres»", code: "HIM-01", price: 12, lang: "es", active: true });
+  litOrders.push({ id: "lo-1", number: "LIT-2026-0003", church_id: "o-oak", supplier_id: "o-zsw", status: "despachado", notes: null, supplier_note: "Enviado por correo", created_at: ago(9), updated_at: ago(2), created_name: "Salomón Hernández",
+    lines: [{ name: "Lección de Escuela Sabática · 4º trimestre 2026", quantity: 30, price: 3.5 }] });
+}
 const occurrences = (m, from, to) => { const out = []; let d = new Date(m.first_date + "T12:00:00"); const end = new Date((m.until && m.until < to ? m.until : to) + "T12:00:00");
   for (let i = 0; i < 400 && d <= end; i++) { const s = isoD(d); if (s >= from) out.push(s); if (m.repeat === "none") break; if (m.repeat === "monthly") d.setMonth(d.getMonth() + 1); else d.setDate(d.getDate() + (m.repeat === "weekly" ? 7 : 14)); } return out; };
 const ancestorsOf = (oid) => { const out = []; let o = orgs.find((x) => x.id === oid); while (o) { out.push(o.id); o = orgs.find((x) => x.id === o.parent_id); } return out; };
 const canWriteOrg = (oid) => managed.has(oid) || (role === "society" && oid === "s-oakland-juvenil");
 const blocked = new Map();
 const RPC = {
+  library_list: (a) => ok(libDocs.filter((d) => !d.removed && seesOrg(d.organization_id) && (!a.p_category || d.category === a.p_category)
+      && (!a.p_q || [d.title, d.number, d.description, d.session].join(" ").toLowerCase().includes(a.p_q.toLowerCase())))
+    .sort((x, y) => y.published_on.localeCompare(x.published_on)).map((d) => ({ ...d, org_name: orgN(d.organization_id), has_file: !!d.file_id, can_edit: canPub(d.organization_id) }))),
+  library_save: (a) => { const p = a.p; window.__MOCK.calls.push(["library", p]); const old = libDocs.find((d) => d.id === p.id); const org = old ? old.organization_id : p.organization_id;
+    if (!canPub(org)) return err("Not allowed"); if (!p.title) return err("Enter the title"); if (p.status === "derogado" && !p.status_note) return err("Say why it was repealed");
+    let num = p.number; if (!num && ["acuerdo", "reglamento"].includes(p.category)) num = "CZ-" + (p.category === "reglamento" ? "R-" : "") + new Date().getFullYear() + "-" + String(libDocs.length + 1).padStart(3, "0");
+    if (old) Object.assign(old, { ...p, number: num || null, file_id: p.file_id || old.file_id }); else libDocs.push({ ...p, id: id("ld"), organization_id: org, number: num || null, status: "vigente" }); return ok("ld"); },
+  library_remove: (a) => { libDocs.find((d) => d.id === a.p_id).removed = true; return ok(null); },
+  circulars_inbox: (a) => ok(circTargets.filter((x) => x.church_id === a.p_church).map((x) => { const c = circs.find((y) => y.id === x.circular_id);
+    return { ...c, org_name: orgN(c.organization_id), has_file: !!c.file_id, read_at: x.read_at, ack_at: x.ack_at, ack_name: x.ack_name, ack_note: x.ack_note, can_ack: managed.has(a.p_church) }; })
+    .sort((x, y) => y.sent_at.localeCompare(x.sent_at))),
+  circular_mark_read: (a) => { const x = circTargets.find((y) => y.circular_id === a.p_id && y.church_id === a.p_church); if (x && !x.read_at) x.read_at = new Date().toISOString(); return ok(null); },
+  circular_ack: (a) => { window.__MOCK.calls.push(["ack", a]); if (!managed.has(a.p_church)) return err("Not allowed"); const x = circTargets.find((y) => y.circular_id === a.p_id && y.church_id === a.p_church);
+    if (x.ack_at) return err("Already acknowledged"); Object.assign(x, { ack_at: new Date().toISOString(), read_at: x.read_at || new Date().toISOString(), ack_name: name("p-me"), ack_note: a.p_note }); return ok(null); },
+  circulars_sent: (a) => ok(circs.filter((c) => desc(a.p_org).includes(c.organization_id) && managed.has(c.organization_id)).sort((x, y) => y.sent_at.localeCompare(x.sent_at)).map((c) => {
+    const tg = circTargets.filter((x) => x.circular_id === c.id); return { ...c, org_name: orgN(c.organization_id), has_file: !!c.file_id, churches: tg.length, acknowledged: tg.filter((x) => x.ack_at).length, can_edit: canPub(c.organization_id) }; })),
+  circular_targets_list: (a) => ok(circTargets.filter((x) => x.circular_id === a.p_id).map((x) => { const c = orgs.find((o) => o.id === x.church_id); return { ...x, church: c.name, zone: orgN(c.parent_id) }; })
+    .sort((x, y) => (!!x.ack_at - !!y.ack_at) || x.church.localeCompare(y.church))),
+  circular_send: (a) => { const p = a.p; window.__MOCK.calls.push(["circular", p]); if (!canPub(p.organization_id)) return err("Not allowed"); if (!p.title || !p.body) return err("Enter the title and the text");
+    const list = orgs.filter((o) => o.kind === "church" && desc(p.organization_id).includes(o.id) && (p.audience === "all" || p.churches.includes(o.id))); if (!list.length) return err("Choose at least one church");
+    const cid = id("ci"); circs.push({ id: cid, organization_id: p.organization_id, number: "CIR-CZ-" + new Date().getFullYear() + "-" + String(circs.length + 8).padStart(3, "0"), title: p.title, body: p.body, audience: p.audience, ack_by: p.ack_by, link: p.link || null, file_id: p.file_id, sent_at: new Date().toISOString(), sent_by_name: name("p-me") });
+    list.forEach((c) => circTargets.push({ circular_id: cid, church_id: c.id })); return ok(cid); },
+  circular_withdraw: (a) => { Object.assign(circs.find((c) => c.id === a.p_id), { withdrawn_at: new Date().toISOString(), withdrawn_reason: a.p_reason }); return ok(null); },
+  literature_items_list: (a) => ok(litItems.filter((i) => (ancOf(a.p_org).includes(i.organization_id)) && (i.active || canPub(i.organization_id))).map((i) => ({ ...i, org_name: orgN(i.organization_id), can_edit: canPub(i.organization_id) }))),
+  literature_item_save: (a) => { const p = a.p; if (!canPub(p.organization_id)) return err("Not allowed"); const old = litItems.find((i) => i.id === p.id);
+    const row = { ...p, price: p.price === "" || p.price == null ? null : +p.price }; if (old) Object.assign(old, row); else litItems.push({ ...row, id: id("li") }); return ok("li"); },
+  literature_order_save: (a) => { const p = a.p; window.__MOCK.calls.push(["order", p]); if (!managed.has(p.church_id)) return err("Not allowed");
+    const lines = p.lines.map((l) => { const it = litItems.find((i) => i.id === l.item_id); return it ? { name: it.name, quantity: l.quantity, price: it.price } : { name: l.name, quantity: l.quantity, price: null }; });
+    litOrders.unshift({ id: id("lo"), number: "LIT-" + new Date().getFullYear() + "-" + String(litOrders.length + 4).padStart(4, "0"), church_id: p.church_id, supplier_id: p.supplier_id, status: "enviado", notes: p.notes || null,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(), created_name: name("p-me"), lines }); return ok("lo"); },
+  literature_order_status: (a) => { window.__MOCK.calls.push(["order_status", a]); const o = litOrders.find((x) => x.id === a.p_id);
+    if (["preparando", "despachado"].includes(a.p_status) && !managed.has(o.supplier_id)) return err("Not allowed"); if (a.p_status === "recibido" && !managed.has(o.church_id)) return err("Not allowed");
+    Object.assign(o, { status: a.p_status, updated_at: new Date().toISOString(), supplier_note: managed.has(o.supplier_id) && a.p_note ? a.p_note : o.supplier_note }); return ok(null); },
+  literature_orders_list: (a) => ok(litOrders.filter((o) => a.p_side === "supplier" ? o.supplier_id === a.p_org : desc(a.p_org).includes(o.church_id)).map((o) => ({ ...o, church: orgN(o.church_id), supplier: orgN(o.supplier_id),
+    total: o.lines.some((l) => l.price != null) ? o.lines.reduce((s2, l) => s2 + (l.price || 0) * l.quantity, 0) : null, can_supply: managed.has(o.supplier_id), can_receive: managed.has(o.church_id) }))),
   services_list: (a) => { const sc = new Set(desc(a.p_org)); return ok(services.filter((x) => sc.has(x.church_id) && x.service_date >= a.p_from && x.service_date <= a.p_to)
     .sort((x, y) => y.service_date.localeCompare(x.service_date)).map((x) => ({ ...x, church: (orgs.find((o) => o.id === x.church_id) || {}).name, preacher: x.preacher_person ? name(x.preacher_person) : x.preacher_name, total: x.men + x.women + x.youth + x.children + x.visitors }))); },
   service_save: (a) => { const p = a.p; window.__MOCK.calls.push(["service", p]);

@@ -19,6 +19,7 @@ export async function render(view, app) {
   }
   const canEdit = app.canEdit(churchId);
   const [people, held, sugg, notes, sum, week] = await Promise.all([api.people(churchId), api.directory(null, churchId), api.suggestions(), api.notifications(), api.homeSummary(churchId), api.weekActivity(churchId).catch(() => null)]);
+  const circ = (await api.circularsInbox(churchId).catch(() => [])).filter((c) => !c.ack_at && !c.withdrawn_at && c.can_ack);
   const active = people.filter((p) => p.status === "active");
   const youth = app.societiesOf(churchId).find((s) => s.subtype === "juvenil");
   const mem = youth ? await api.memberships(active.map((p) => p.id)) : [];
@@ -29,7 +30,7 @@ export async function render(view, app) {
   const mySugg = sugg.filter((s) => s.church_id === churchId);
   const miss = sum.missing || {};
   const missing = [["birth", "missBirth"], ["phone", "missPhone"], ["society", "missSociety"]].filter(([k]) => miss[k] > 0);
-  const todo = vacant.length + mySugg.length + missing.length;
+  const todo = vacant.length + mySugg.length + missing.length + circ.length;
   const dot = document.getElementById("bell-dot"); if (dot) dot.hidden = !notes.length;
   setHTML(view, html`
     <section class="grid kpis">
@@ -41,6 +42,7 @@ export async function render(view, app) {
     <section class="two">
       <div class="card glass"><h2>${t("needsAttention")}${todo ? html` <span class="badge">${todo}</span>` : ""}</h2>
         ${todo ? html`<ul class="list">
+          ${circ.slice(0, 3).map((c) => html`<li><span class="who"><strong>${t("circularToAck", { n: c.number })}</strong><small>${c.title} · ${c.org_name}</small></span><a class="btn soft" href="#/correspondencia/circulares">${t("openWord")}</a></li>`)}
           ${vacant.slice(0, 6).map(([title, org]) => html`<li><span class="who"><strong>${t("vacantPos", { pos: t("pos_" + title) })}</strong><small>${app.orgName(org)}</small></span>${app.canAppointBoard() ? html`<a class="btn soft" href="#/personas/directiva">${t("assign")}</a>` : ""}</li>`)}
           ${vacant.length > 6 ? html`<li><span class="muted small">${t("andMore", { n: vacant.length - 6 })}</span><a class="btn ghost" href="#/personas/directiva">${t("seeAll")}</a></li>` : ""}
           ${mySugg.map((s) => html`<li><span class="who"><strong>${s.person_name} · ${s.age}</strong><small>${s.reason}</small></span><a class="btn soft" href="#/personas/miembros/${s.person_id}">${t("review")}</a></li>`)}

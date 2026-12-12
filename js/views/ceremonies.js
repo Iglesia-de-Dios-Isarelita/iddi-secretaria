@@ -10,10 +10,12 @@ import { age } from "./person-form.js";
 
 let year = new Date().getFullYear();
 export async function render(view, app) {
+  const at = location.hash; // a re-render started before the person moved on must not replace the new screen
   const churchId = app.churchId;
   if (!churchId) return setHTML(view, empty(t("chooseChurchFirst")));
   const canEdit = app.canEdit(churchId);
   const rows = await api.ceremoniesList(churchId, year);
+  if (location.hash !== at) return;
   const b = rows.filter((r) => r.kind === "bautismo").length, p = rows.length - b;
   setHTML(view, html`<section class="card glass stack">
     <div class="row between"><div class="month-nav"><button type="button" class="icon-round" id="prev" aria-label="${t("prevYear")}">‹</button><strong>${year}</strong><button type="button" class="icon-round" id="next" aria-label="${t("nextYear")}">›</button></div>

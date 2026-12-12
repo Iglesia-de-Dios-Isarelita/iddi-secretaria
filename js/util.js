@@ -79,7 +79,10 @@ export function friendlyError(err, tr) {
   const known = [
     ["This email domain is not approved", "errDomain"],
     ["Your record is not set up yet", "errNoRecord"], ["Enter at least the first Bible citation", "errCitation"], ["Record a service after it happens", "errServiceFuture"],
-    ["Choose who preached", "errPreacher2"], ["The end date is before the first date", "errUntil"], ["Take attendance on the day or after", "errAfterDay"], ["Send at most 500 rows", "impTooMany"], ["You cannot block yourself", "errBlockSelf"], ["Only the zone or a higher level can block", "errBlockLevel"],
+    ["Choose who preached", "errPreacher2"], ["Enter the title and the text", "errTitleText"], ["The link must start with https://", "errHttps"],
+    ["The answer date is in the past", "errAnswerPast"], ["Choose the kind of document", "errChooseKind"], ["Say why it was repealed", "errRepealWhy"], ["That number is already used", "errNumberUsed"],
+    ["This circular was withdrawn", "errWithdrawn"], ["Already acknowledged", "errAlreadyAck"], ["Choose who you order from", "errOrderFrom"], ["An item is no longer offered", "errItemGone"],
+    ["This order is closed", "errOrderClosed"], ["The file was not found", "errFileMissing"], ["Add at least one item", "errNoItems"], ["Choose at least one church", "errChooseChurch"], ["The end date is before the first date", "errUntil"], ["Take attendance on the day or after", "errAfterDay"], ["Send at most 500 rows", "impTooMany"], ["You cannot block yourself", "errBlockSelf"], ["Only the zone or a higher level can block", "errBlockLevel"],
     ["needs a church email first", "errNeedsEmail"], ["already has that access", "errHasAccess"], ["Choose the app and the kind of access", "errAppRole"], ["Choose the kind of access", "errAppRole"],
     ["This account has been blocked", "errBlocked"], ["Enter a domain like", "errDomain2"], ["Enter a valid email", "errEmail"], ["You cannot remove yourself", "errRemoveSelf"], ["Too many messages", "errTooMany"],
     ["has not been invited", "signInNotApproved"],

@@ -15,11 +15,13 @@ export const BOOKS = ["Génesis", "Éxodo", "Levítico", "Números", "Deuteronom
 let month = monthStart(today());
 
 export async function render(view, app) {
+  const at = location.hash; // a re-render started before the person moved on must not replace the new screen
   const churchId = app.churchId;
   if (!churchId) return setHTML(view, empty(t("chooseChurchFirst")));
   const canEdit = app.canEdit(churchId);
   setHTML(view, html`<div class="center-screen small"><div class="spinner" aria-hidden="true"></div></div>`);
   const rows = await api.servicesList(churchId, month, monthEnd(month));
+  if (location.hash !== at) return;
   const att = rows.length ? Math.round(rows.reduce((a, r) => a + r.total, 0) / rows.length) : 0;
   const topicCount = TOPICS.map((k) => [k, rows.filter((r) => r.topic === k).length]).sort((a, b) => b[1] - a[1]);
   setHTML(view, html`

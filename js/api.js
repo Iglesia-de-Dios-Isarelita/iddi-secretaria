@@ -139,3 +139,21 @@ export const meetingNotesGet = (id, occ) => rpc("meeting_notes_get", { p_id: id,
 export const ceremonySave = (p) => rpc("ceremony_save", { p });
 export const ceremoniesList = (org, year) => rpc("ceremonies_list", { p_org: org, p_year: year || null });
 export const weekActivity = (church) => rpc("week_activity", { p_church: church });
+
+// ---- Release 4: library, circulars, literature orders ----
+export const libraryList = (category = null, q = null) => rpc("library_list", { p_category: category, p_q: q });
+export const libraryNextNumber = (org, category) => rpc("library_next_number", { p_org: org, p_category: category });
+export const librarySave = (p) => rpc("library_save", { p });
+export const libraryRemove = (id, reason) => rpc("library_remove", { p_id: id, p_reason: reason });
+export const circularSend = (p) => rpc("circular_send", { p });
+export const circularWithdraw = (id, reason) => rpc("circular_withdraw", { p_id: id, p_reason: reason });
+export const circularsSent = (org) => rpc("circulars_sent", { p_org: org });
+export const circularTargets = (id) => rpc("circular_targets_list", { p_id: id });
+export const circularsInbox = (church) => rpc("circulars_inbox", { p_church: church });
+export const circularMarkRead = (id, church) => rpc("circular_mark_read", { p_id: id, p_church: church });
+export const circularAck = (id, church, note) => rpc("circular_ack", { p_id: id, p_church: church, p_note: note || null });
+export const literatureItems = (org) => rpc("literature_items_list", { p_org: org });
+export const literatureItemSave = (p) => rpc("literature_item_save", { p });
+export const literatureOrderSave = (p) => rpc("literature_order_save", { p });
+export const literatureOrderStatus = (id, status, note) => rpc("literature_order_status", { p_id: id, p_status: status, p_note: note || null });
+export const literatureOrders = (org, side) => rpc("literature_orders_list", { p_org: org, p_side: side });

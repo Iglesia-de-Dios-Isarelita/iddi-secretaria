@@ -21,6 +21,7 @@ function places(app) {
 const canHold = (app, org) => !!(org && (org.managed || app.societyOrgs().includes(org.id)));
 
 export async function render(view, app) {
+  const at = location.hash; // a re-render started before the person moved on must not replace the new screen
   const list = places(app);
   const base = app.churchId || app.societyOrgs()[0];
   if (!base) return setHTML(view, empty(t("chooseChurchFirst")));
@@ -28,6 +29,7 @@ export async function render(view, app) {
   const showAll = view.__showAll || (view.__showAll = {});
   const from = addDays(today(), -45), to = addDays(today(), 60);
   const rows = await api.meetingsList(base, from, to);
+  if (location.hash !== at) return;
   const upcoming = rows.filter((r) => r.occurrence >= today()), past = rows.filter((r) => r.occurrence < today()).reverse();
   const canNew = list.some((o) => canHold(app, o));
   const item = (r) => html`<li class="mt-row" data-m="${r.meeting_id}" data-d="${r.occurrence}">
