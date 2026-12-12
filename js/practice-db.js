@@ -67,7 +67,8 @@ if (window.__PRACTICE) {
     { id: "n-2", organization_id: "o-usa", title: "Convención juvenil nacional", body: "Inscripciones abiertas hasta el 15 de enero.", created_at: ago(4) },
     { id: "n-3", organization_id: "o-oak", title: "Recordatorio: informe mensual", body: "Vence el 5 de cada mes.", created_at: ago(6) });
 }
-window.__MOCK = { orgs, people, memberships, positions, families, notifications, calls: [] };
+window.__MOCK = { orgs, people, memberships, positions, families, notifications, calls: [],
+  settings: { domains: [{ domain: "iddieua.org", active: true }, { domain: "iddioakland.org", active: true }, { domain: "iddisv.org", active: true }], admins: ["me@iddioakland.org", "superuser@iddioakland.org"] } };
 
 const desc = (root) => { const out = [root]; for (let i = 0; i < out.length; i++) orgs.filter((o) => o.parent_id === out[i]).forEach((o) => out.push(o.id)); return out; };
 const adminOrgs = { local: ["o-oak"], enc: ["o-oak"], zone: ["o-zsw"], master: ["o-int"], society: [], none: [] }[role];
@@ -113,15 +114,56 @@ const canAppoint = (org, title) => {
   return role === "enc";
 };
 const feedback = [];
+// change history, kept in this tab like everything else
+const auditLog = [];
+const logIt = (action, entity, id, details = {}, orgId = null) => auditLog.unshift({ at: new Date().toISOString(), who: role === "society" ? "Ana Morales" : "Salomón Hernández", action, entity, entity_id: id, details, organization_id: orgId, reason: details.reason || null });
+if (window.__PRACTICE) {
+  const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+  auditLog.push({ at: ago(3), who: "Salomón Hernández", action: "update", entity: "person", entity_id: "p-ana", details: {}, organization_id: "o-oak", reason: "Corrigió el teléfono" },
+    { at: ago(26), who: "Daniel Pérez", action: "appoint", entity: "position", entity_id: "pos-5", details: {}, organization_id: "o-oak", reason: null },
+    { at: ago(50), who: "Salomón Hernández", action: "create", entity: "person", entity_id: "p-luis", details: {}, organization_id: "o-oak", reason: null },
+    { at: ago(75), who: "Joel Navarro", action: "appoint", entity: "position", entity_id: "pos-x", details: {}, organization_id: "o-zsw", reason: "Nombramiento de la zona" });
+}
+const whatOf = (r) => r.entity === "person" || r.entity === "membership" ? name(r.entity_id) : r.entity === "position" ? (() => { const p = positions.find((x) => x.id === r.entity_id); return p ? t2(p.title) + " · " + name(p.person_id) : null; })() : r.entity === "access" ? r.details.person_name || null : null;
+const t2 = (x) => ({ encargado: "Encargado", suplente: "Suplente", secretario: "Secretario", tesorero: "Tesorero", lider: "Líder", otro: "Otro" }[x] || x);
+const grants = [];
+const blocked = new Map();
 const RPC = {
+  history: (a) => { const scope = a.p_org ? new Set(desc(a.p_org)) : null;
+    return ok(auditLog.filter((r) => (a.p_person ? r.entity_id === a.p_person || r.details.person === a.p_person || positions.some((p) => p.id === r.entity_id && p.person_id === a.p_person) : !scope || !r.organization_id || scope.has(r.organization_id) || r.organization_id === "o-zsw"))
+      .filter((r) => !a.p_entity || r.entity === a.p_entity).slice(0, a.p_limit || 200).map((r) => ({ ...r, what: whatOf(r), org_name: r.organization_id ? (orgs.find((o) => o.id === r.organization_id) || {}).name : null }))); },
+  home_summary: (a) => { const today = new Date(); today.setHours(0, 0, 0, 0);
+    const bd = people.filter((p) => p.church_id === a.p_church && p.status === "active" && p.birth_date).map((p) => { const [y, m, d] = p.birth_date.split("-").map(Number); let n = new Date(today.getFullYear(), m - 1, d); if (n < today) n = new Date(today.getFullYear() + 1, m - 1, d); return { id: p.id, name: p.first_name + " " + p.last_name, date: n.toISOString().slice(0, 10), age: n.getFullYear() - y, n }; })
+      .filter((b) => (b.n - today) / 864e5 <= 7).sort((x, y) => x.n - y.n).map(({ n, ...b }) => b);
+    const act = people.filter((p) => p.church_id === a.p_church && p.status === "active");
+    return ok({ birthdays: bd, new_members: 2, missing: { birth: act.filter((p) => !p.birth_date).length, phone: act.filter((p) => !p.phone && (!p.birth_date || +p.birth_date.slice(0, 4) < today.getFullYear() - 18)).length, society: act.filter((p) => !memberships.some((m) => m.person_id === p.id)).length },
+      recent: RPC.history({ p_org: a.p_church, p_limit: 6 }).data }); },
+  access_list: (a) => { const scope = new Set(desc(a.p_org));
+    const ids = new Set([...positions.filter((p) => !p.end_date && scope.has(p.organization_id)).map((p) => p.person_id), ...grants.filter((g) => !g.ended && scope.has(g.organization_id)).map((g) => g.person_id), ...blocked.keys()]);
+    return ok(people.filter((p) => ids.has(p.id) && scope.has(p.church_id) || (ids.has(p.id) && positions.some((x) => x.person_id === p.id && scope.has(x.organization_id)))).map((p) => ({ person_id: p.id, name: p.first_name + " " + p.last_name, email: p.email || (positions.some((x) => x.person_id === p.id) ? (p.first_name + "." + p.last_name).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") + "@iddioakland.org" : null),
+      church: (orgs.find((o) => o.id === p.church_id) || {}).name, signed_in: ["p-me", "p-dan", "p-ana"].includes(p.id), last_sign_in: ["p-me", "p-dan"].includes(p.id) ? new Date(Date.now() - 864e5).toISOString() : null,
+      blocked: blocked.has(p.id), blocked_reason: blocked.get(p.id) || null,
+      positions: positions.filter((x) => x.person_id === p.id && !x.end_date).map((x) => ({ title: x.title, custom_title: x.custom_title || null, org: (orgs.find((o) => o.id === x.organization_id) || {}).name, kind: (orgs.find((o) => o.id === x.organization_id) || {}).kind })),
+      grants: grants.filter((g) => g.person_id === p.id && !g.ended).map((g) => ({ ...g, org: (orgs.find((o) => o.id === g.organization_id) || {}).name })) })).sort((x, y) => x.name.localeCompare(y.name))); },
+  access_grant: (a) => { window.__MOCK.calls.push(["grant", a]); if (role === "society") return err("Not allowed");
+    if (grants.some((g) => g.person_id === a.p_person && g.app === a.p_app && g.organization_id === a.p_org && !g.ended)) return err("This person already has that access");
+    const p = people.find((x) => x.id === a.p_person); if (p && !p.email) p.email = (p.first_name + "." + p.last_name).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") + "@iddioakland.org";
+    const g = { id: id("g"), person_id: a.p_person, app: a.p_app, role: a.p_role, organization_id: a.p_org, note: a.p_note, since: new Date().toISOString() }; grants.push(g);
+    logIt("grant", "access", g.id, { person: a.p_person, person_name: name(a.p_person), reason: a.p_note }, a.p_org); return ok(g.id); },
+  access_end: (a) => { if (!a.p_reason) return err("Enter the reason"); const g = grants.find((x) => x.id === a.p_id); g.ended = true; logIt("revoke", "access", g.id, { person: g.person_id, person_name: name(g.person_id), reason: a.p_reason }, g.organization_id); return ok(null); },
+  access_block: (a) => { window.__MOCK.calls.push(["block", a]); if (!["zone", "master"].includes(role)) return err("Only the zone or a higher level can block access"); if (!a.p_reason) return err("Enter the reason");
+    if (a.p_on) blocked.set(a.p_person, a.p_reason); else blocked.delete(a.p_person); logIt(a.p_on ? "block" : "unblock", "person", a.p_person, { reason: a.p_reason }, "o-oak"); return ok(null); },
+  settings_get: () => role === "master" ? ok(window.__MOCK.settings) : err("Not allowed"),
+  settings_domain: (a) => { const d = window.__MOCK.settings.domains.find((x) => x.domain === a.p_domain); if (d) d.active = a.p_active; else window.__MOCK.settings.domains.push({ domain: a.p_domain.toLowerCase(), active: true }); return ok(null); },
+  settings_admin: (a) => { const s = window.__MOCK.settings.admins; if (a.p_on) s.push(a.p_email.toLowerCase()); else s.splice(s.indexOf(a.p_email), 1); return ok(null); },
   set_my_preferences: (a) => { window.__MOCK.calls.push(["prefs", a]); return ok(null); },
   set_my_name: (a) => { window.__MOCK.calls.push(["name", a]); return ok(null); },
   submit_feedback: (a) => { window.__MOCK.calls.push(["feedback", a]); feedback.push({ id: id("fb"), created_at: new Date().toISOString(), email: "me@iddioakland.org", person_name: "Salomón Hernández", org_name: "Oakland", kind: a.p_kind, subject: a.p_subject, message: a.p_message, page: a.p_page, status: "new" }); return ok("fb"); },
   feedback_inbox: () => role === "master" ? ok(feedback.length ? feedback : [{ id: "fb-1", created_at: new Date().toISOString(), email: "x@iddioakland.org", person_name: "Marta Ruiz", org_name: "Oakland", kind: "idea", subject: "Agregar fecha de boda", message: "Sería útil.", page: "#/personas/miembros", status: "new" }]) : err("Not allowed"),
   set_feedback_status: (a) => { window.__MOCK.calls.push(["fbstatus", a]); return ok(null); },
-  app_context: () => ok({ email: "me@iddioakland.org", is_master: role === "master", reads_feedback: role === "master", prefs: role === "enc" ? { language: "en", appearance: "dark", accent: "green" } : null, person: role === "master" || role === "none" ? null : { id: role === "society" ? "p-ana" : "p-me", first_name: role === "society" ? "Ana" : "Salomón", last_name: role === "society" ? "Morales" : "Hernández", sex: role === "society" ? "F" : "M", church_id: "o-oak" },
+  app_context: () => ok({ email: "me@iddioakland.org", is_master: role === "master", reads_feedback: role === "master", manages_access: ["local", "enc", "zone", "master"].includes(role), access: [], prefs: role === "enc" ? { language: "en", appearance: "dark", accent: "green" } : null, person: role === "master" || role === "none" ? null : { id: role === "society" ? "p-ana" : "p-me", first_name: role === "society" ? "Ana" : "Salomón", last_name: role === "society" ? "Morales" : "Hernández", sex: role === "society" ? "F" : "M", church_id: "o-oak" },
     positions: myPositions, admin_orgs: adminOrgs, society_orgs: role === "society" ? ["s-oakland-juvenil"] : [] }),
-  org_tree: () => ok(role === "none" ? [] : orgs.map((o) => ({ ...o, managed: managed.has(o.id) }))),
+  org_tree: () => ok(role === "none" ? [] : orgs.map((o) => ({ ...o, managed: managed.has(o.id), readable: managed.has(o.id) }))),
   org_save: (a) => {
     const p = a.p; if (!p.id) { const o = O(p.kind, p.name, p.parent_id, p); delete o.id; o.id = id("o"); orgs.push(o); if (p.kind === "church") ["femenil","varonil","juvenil","infantil"].forEach((s) => orgs.push(O("society", "Sociedad " + s, o.id, { subtype: s }))); managed.add(o.id); window.__MOCK.calls.push(["org_save", p]); return ok(o.id); }
     Object.assign(orgs.find((o) => o.id === p.id), p); return ok(p.id);
@@ -130,8 +172,8 @@ const RPC = {
     const p = a.p; window.__MOCK.calls.push(["person_save", p]);
     if (!p.first_name || !p.last_name) return err("Enter first and last name");
     if (!managed.has(p.church_id)) return err("Not allowed");
-    if (p.id) { Object.assign(people.find((x) => x.id === p.id), p); return ok(p.id); }
-    const n = P(p.church_id, p.first_name, p.last_name, p); n.id = id("p"); people.push(n); return ok(n.id);
+    if (p.id) { Object.assign(people.find((x) => x.id === p.id), p); logIt("update", "person", p.id, { reason: p.reason || null }, p.church_id); return ok(p.id); }
+    const n = P(p.church_id, p.first_name, p.last_name, p); n.id = id("p"); people.push(n); logIt("create", "person", n.id, {}, p.church_id); return ok(n.id);
   },
   person_photo_set: (a) => { window.__MOCK.calls.push(["photo", a]); if (!a.p_consent) return err("The person must give consent for the photo"); people.find((p) => p.id === a.p_person).photo_path = a.p_path; return ok(null); },
   family_save: (a) => { const f = { id: id("f"), church_id: a.p_church, name: a.p_name }; families.push(f); return ok(f.id); },
@@ -141,7 +183,7 @@ const RPC = {
     .map((p) => ({ person_id: p.id, person_name: p.first_name + " " + p.last_name, age: 32, church_id: p.church_id, from_society: "Sociedad Juvenil", reason: "Cumple 30 años o más" }))),
   position_assign: (a) => { const p = a.p; window.__MOCK.calls.push(["assign", p]); if (!canAppoint(p.organization_id, p.title)) return err("Not allowed");
     positions.filter((x) => x.organization_id === p.organization_id && x.title === p.title && !x.end_date).forEach((x) => (x.end_date = "today"));
-    positions.push({ id: id("pos"), ...p }); if (p.title === "encargado") notifications.push({ id: id("n"), organization_id: "o-usa", title: "Nuevo Encargado local", body: name(p.person_id), created_at: new Date().toISOString() }); return ok("x"); },
+    const np = { id: id("pos"), ...p }; positions.push(np); logIt("appoint", "position", np.id, {}, p.organization_id); if (p.title === "encargado") notifications.push({ id: id("n"), organization_id: "o-usa", title: "Nuevo Encargado local", body: name(p.person_id), created_at: new Date().toISOString() }); return ok("x"); },
   position_end: (a) => { if (!a.p_reason) return err("Enter the reason"); positions.find((p) => p.id === a.p_id).end_date = "today"; return ok(null); },
   directory: (a) => {
     const inScope = a.p_scope ? new Set(desc(a.p_scope)) : null;

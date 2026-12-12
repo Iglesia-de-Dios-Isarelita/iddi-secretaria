@@ -78,7 +78,9 @@ export function friendlyError(err, tr) {
   const m = (err && (err.message || err.error_description)) || "";
   const known = [
     ["This email domain is not approved", "errDomain"],
-    ["Your record is not set up yet", "errNoRecord"], ["Too many messages", "errTooMany"],
+    ["Your record is not set up yet", "errNoRecord"], ["You cannot block yourself", "errBlockSelf"], ["Only the zone or a higher level can block", "errBlockLevel"],
+    ["needs a church email first", "errNeedsEmail"], ["already has that access", "errHasAccess"], ["Choose the app and the kind of access", "errAppRole"], ["Choose the kind of access", "errAppRole"],
+    ["This account has been blocked", "errBlocked"], ["Enter a domain like", "errDomain2"], ["Enter a valid email", "errEmail"], ["You cannot remove yourself", "errRemoveSelf"], ["Too many messages", "errTooMany"],
     ["has not been invited", "signInNotApproved"],
     ["Database error saving new user", "signInNotApproved"],
     ["That email already belongs", "errEmailTaken"],

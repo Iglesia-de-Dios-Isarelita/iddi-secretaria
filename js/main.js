@@ -17,7 +17,11 @@ export const app = {
   admin: () => new Set(app.ctx.admin_orgs || []),
   societyOrgs: () => app.ctx.society_orgs || [],
   // Churches this person manages (their own church, or every church under their zone / country).
-  churches: () => app.orgs.filter((o) => o.kind === "church" && o.managed),
+  churches: () => app.orgs.filter((o) => o.kind === "church" && (o.managed || o.readable)),
+  // May change records of this church (read-only access sees but does not change).
+  canEdit: (id = app.churchId) => !!(app.byId.get(id) || {}).managed,
+  // The part of the address after "?", e.g. #/personas/miembros?falta=birth
+  query: () => new URLSearchParams((location.hash.split("?")[1]) || ""),
   church: () => app.byId.get(app.churchId) || null,
   // Leads above a church (zone, national, international, master): names Encargados and Suplentes, changes structure.
   leadsAbove: () => app.isMaster() || app.orgs.some((o) => app.admin().has(o.id) && ["international", "national", "zone"].includes(o.kind)),
@@ -42,7 +46,9 @@ const GROUPS = [
   { id: "obreros", key: "gObreros", subs: [["encargados", "sEncargados", 1], ["directorio-obreros", "sObreroDir", 2], ["promociones", "sPromotions", 2], ["suspensiones", "sSuspensions", 2], ["documentos", "sDocuments", 2], ["salidas", "sSalidas", 2]] },
   { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 3], ["calendario", "sCalendar", 3], ["pedir-obrero", "sAskObrero", 3], ["reuniones", "sMeetings", 3], ["ceremonias", "sCeremonies", 3]] },
   { id: "correspondencia", key: "gLetters", subs: [["cartas", "sLetters", 4], ["circulares", "sCirculars", 4], ["biblioteca", "sLibrary", 4], ["literatura", "sLiterature", 4]] },
-  { id: "informes", key: "gReports", subs: [["tendencias", "sTrends", 6], ["estadisticas", "sStats", 6], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
+  { id: "informes", key: "gReports", subs: [["historial", "sHistory", 1], ["tendencias", "sTrends", 6], ["estadisticas", "sStats", 6], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
+  // reached from the profile menu, not the side menu
+  { id: "ajustes", key: "gSettings", hidden: true, subs: [["accesos", "sAccess", 1], ["configuracion", "sConfig", 1]] },
 ];
 const VIEWS = {
   inicio: () => import("./views/home.js"),
@@ -53,8 +59,12 @@ const VIEWS = {
   "personas/estructura": () => import("./views/structure.js"),
   "obreros/encargados": () => import("./views/encargados.js"),
   "informes/comentarios": () => import("./views/feedback-inbox.js"),
+  "informes/historial": () => import("./views/history.js"),
+  "ajustes/accesos": () => import("./views/access.js"),
+  "ajustes/configuracion": () => import("./views/settings.js"),
 };
-const visibleSubs = (g) => g.subs.filter(([id]) => (id !== "estructura" || app.leadsAbove()) && (id !== "comentarios" || app.ctx.reads_feedback));
+const visibleSubs = (g) => g.subs.filter(([id]) => (id !== "estructura" || app.leadsAbove()) && (id !== "comentarios" || app.ctx.reads_feedback)
+  && (id !== "accesos" || app.ctx.manages_access) && (id !== "configuracion" || app.isMaster()));
 
 // ---------- boot ----------
 let booting = false, lastUser;
@@ -101,6 +111,7 @@ export const ICON = {
   cultos: "M3 6h18v15H3zM16 3v6M8 3v6M3 11h18",
   correspondencia: "M3 5h18v14H3zM3 6l9 7 9-7",
   informes: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  ajustes: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
   menu: "M3 6h18M3 12h18M3 18h18", pin: "M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5",
   down: "M6 9l6 6 6-6", bell: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
   sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
@@ -123,7 +134,7 @@ function renderShell() {
   const mini = store.get("iddi.sec.mini", "0") === "1";
   const loc = locationText();
   const locInner = raw(`<span class="loc-pin">${svg(ICON.pin, 18)}</span><span class="loc-text">${Array.isArray(loc) ? loc.map((x, i) => `<span${i === 0 && loc.length > 2 ? ' class="ln"' : ""}>${esc(x)}</span>`).join('<i aria-hidden="true">›</i>') : esc(loc)}</span>`);
-  const navGroups = GROUPS.map((g) => {
+  const navGroups = GROUPS.filter((g) => !g.hidden).map((g) => {
     const vs = visibleSubs(g);
     if (!vs.length) return html`<a class="nav-item" href="#/${g.id}" data-group="${g.id}">${raw(svg(ICON[g.id]))}<span class="lab">${t(g.key)}</span></a>`;
     return html`<div class="nav-sec" data-sec="${g.id}">
@@ -192,7 +203,7 @@ function renderShell() {
 }
 // Phone: "Más" opens every group and section in a sheet.
 function openMore() {
-  const m = modal(t("more"), html`<nav class="more-list">${GROUPS.map((g) => { const vs = visibleSubs(g);
+  const m = modal(t("more"), html`<nav class="more-list">${GROUPS.filter((g) => !g.hidden || visibleSubs(g).length).map((g) => { const vs = visibleSubs(g);
     return html`<div class="more-group"><a class="more-head" href="${groupHref(g)}">${raw(svg(ICON[g.id]))}${t(g.key)}</a>${vs.length ? html`<div class="more-subs">${vs.map(([id, key]) => html`<a href="${subHref(g, id)}">${t(key)}</a>`)}</div>` : ""}</div>`; })}</nav>`);
   $$("a", m.el).forEach((a) => a.addEventListener("click", () => m.close()));
 }
@@ -235,6 +246,7 @@ function profileMenu(name, initials) {
           <div class="pp-sec"><span class="pp-label">${t("screenColor")}</span>
             <div class="pp-colors" role="radiogroup" aria-label="${t("screenColor")}">${raw(ACCENTS.map((a) => `<button type="button" role="radio" class="pp-color" data-accent-set="${a}" aria-checked="${a === accentPref}"><span class="sw sw-${a}" aria-hidden="true"></span><span>${esc(t("accent_" + a))}</span></button>`).join(""))}</div></div>
         </div>
+        ${app.ctx.manages_access || app.isMaster() ? raw(`<a class="pp-link" href="#/ajustes/${app.ctx.manages_access ? "accesos" : "configuracion"}">${ico('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/><path d="M19 3l2 2-4 4"/>')}<span class="grow">${esc(t("accSettings"))}</span>${CHEV}</a>`) : ""}
         ${installButton("pp-install")}
         ${raw(`<button type="button" id="pp-fb">${ico('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>')}<span class="grow">${esc(t("fbOpen"))}</span></button>`)}
       </div>
@@ -264,7 +276,7 @@ function wireProfile() {
   }));
   const nb = $("#pp-name"); if (nb) nb.addEventListener("click", () => { openPop(false); editName(); });
   $("#pp-fb").addEventListener("click", () => { openPop(false); openFeedback({ org: app.churchId }); });
-  pop.addEventListener("click", (e) => { if (e.target.closest("[data-install]")) openPop(false); });
+  pop.addEventListener("click", (e) => { if (e.target.closest("[data-install], .pp-link")) openPop(false); });
   $$("[data-signout]").forEach((b) => b.addEventListener("click", () => api.auth.signOut()));
 }
 function editName() {
@@ -292,7 +304,7 @@ let token = 0;
 async function route() {
   const view = $("#view");
   if (!view) return;
-  const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const parts = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean);
   const group = GROUPS.find((g) => g.id === parts[0]) || GROUPS[0];
   const subs = visibleSubs(group);
   const sub = subs.find(([id]) => id === parts[1]) || subs[0];

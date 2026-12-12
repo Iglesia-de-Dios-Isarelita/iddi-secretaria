@@ -15,7 +15,7 @@ export async function render(view, app) {
   const holder = (id, title) => { const p = pos.find((x) => x.organization_id === id && x.title === title); return p && byId.get(p.person_id) ? app.fullName(byId.get(p.person_id)) : "—"; };
 
   setHTML(view, html`
-    <div class="row between"><p class="muted" style="margin:0">${t("societiesHelp")}</p><button type="button" class="soft" id="add-dep">+ ${t("newDepartment")}</button></div>
+    <div class="row between"><p class="muted" style="margin:0">${t("societiesHelp")}</p>${app.canEdit(churchId) ? html`<button type="button" class="soft" id="add-dep">+ ${t("newDepartment")}</button>` : ""}</div>
     <section class="grid kpis">${orgs.map((o) => html`
       <button type="button" class="kpi glass" data-org="${o.id}" style="text-align:left;border:0;cursor:pointer;color:inherit">
         <span>${o.kind === "society" ? t("societyWord") : t("departmentWord")}</span><strong style="font-size:20px">${o.name}</strong>
@@ -24,7 +24,7 @@ export async function render(view, app) {
       </button>`)}</section>`);
 
   $$("[data-org]", view).forEach((b) => b.addEventListener("click", () => openSociety(app, orgs.find((o) => o.id === b.dataset.org), people, mem)));
-  $("#add-dep", view).addEventListener("click", () => {
+  const addDep = $("#add-dep", view); if (addDep) addDep.addEventListener("click", () => {
     const m = modal(t("newDepartment"), html`<form id="df" novalidate>
       ${field(t("name"), html`<input name="name" required minlength="2" maxlength="120" placeholder="${t("departmentPh")}">`)}
       <p class="error-box" id="err" role="alert" hidden></p>
@@ -39,18 +39,19 @@ export async function render(view, app) {
 }
 
 function openSociety(app, org, people, mem) {
+  const edit = app.canEdit(app.churchId);
   const inIt = new Set(mem.filter((m) => m.organization_id === org.id).map((m) => m.person_id));
   const members = people.filter((p) => inIt.has(p.id));
   const others = people.filter((p) => !inIt.has(p.id) && p.status === "active");
   const m = modal(org.name, html`
-    <form id="add" class="filters" novalidate>
+    ${edit ? html`<form id="add" class="filters" novalidate>
       ${field(t("addPerson"), html`<select name="person" required>${options(others.map((p) => [p.id, app.fullName(p)]), "", t("choosePerson"))}</select>`)}
       <button type="submit" class="primary">${t("add")}</button>
-    </form>
+    </form>` : ""}
     <p class="error-box" id="err" role="alert" hidden></p>
-    ${members.length ? html`<ul class="list">${members.map((p) => html`<li><span>${app.fullName(p)}</span><button type="button" class="ghost" data-out="${p.id}">${t("remove")}</button></li>`)}</ul>` : empty(t("noMembers"))}`);
+    ${members.length ? html`<ul class="list">${members.map((p) => html`<li><span>${app.fullName(p)}</span>${edit ? html`<button type="button" class="ghost" data-out="${p.id}">${t("remove")}</button>` : ""}</li>`)}</ul>` : empty(t("noMembers"))}`);
   const err = $("#err", m.el);
   const act = async (fn) => { try { await fn(); m.close(); toast(t("saved")); app.rerender(); } catch (x) { err.textContent = friendlyError(x, t); err.hidden = false; } };
-  $("#add", m.el).addEventListener("submit", (e) => { e.preventDefault(); const f = e.currentTarget; if (!f.reportValidity()) return; act(() => api.membershipSet(f.person.value, org.id, true)); });
+  if (edit) $("#add", m.el).addEventListener("submit", (e) => { e.preventDefault(); const f = e.currentTarget; if (!f.reportValidity()) return; act(() => api.membershipSet(f.person.value, org.id, true)); });
   $$("[data-out]", m.el).forEach((b) => b.addEventListener("click", () => act(() => api.membershipSet(b.dataset.out, org.id, false))));
 }

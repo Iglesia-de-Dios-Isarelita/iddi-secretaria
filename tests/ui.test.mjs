@@ -174,6 +174,39 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.screenshot({ path: "/tmp/r1-phone.png" });
   check("phone: no errors", !errors.length, errors.join(" | ")); }
 
+// 9 history, access and settings, full Inicio
+{ const { page, errors } = await open("role=local", "#/inicio"); await page.waitForSelector(".kpis");
+  check("Inicio: this week, notices and recent changes", (await page.textContent("#view")).includes("Esta semana") && (await page.textContent("#view")).includes("Cambios recientes"));
+  await page.goto(base + "/?role=local#/personas/miembros"); await page.waitForSelector("#tbl table");
+  await page.locator("#tbl tbody tr", { hasText: "Marta" }).first().click(); await page.waitForSelector("dialog[open] #pf");
+  await page.fill("dialog input[name=phone]", "(510) 555-0199"); await page.fill("dialog input[name=reason]", "Nuevo teléfono"); await page.click("dialog [type=submit]");
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("member change sends the reason", (await calls(page, "person_save")).some((p) => p.reason === "Nuevo teléfono"));
+  await page.goto(base + "/?role=local#/informes/historial"); await page.waitForSelector(".hist-row");
+  check("history shows who, what and the reason", (await page.textContent(".hist")).includes("Marta Ríos") && (await page.textContent(".hist")).includes("Nuevo teléfono"));
+  await page.click("#profile-btn"); await page.waitForSelector(".pp-link");
+  await page.click(".pp-link"); await page.waitForSelector(".acc-list");
+  check("Accesos lists people with access in the church", (await page.textContent(".acc-list")).includes("Daniel Pérez"));
+  await page.click("#a-grant"); await page.waitForSelector("dialog[open] #gf");
+  await page.selectOption("dialog select[name=person]", "p-luis"); await page.check("dialog input[value=lectura]"); await page.click("dialog #gf [type=submit]");
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  await page.waitForFunction(() => document.querySelector(".acc-list").textContent.includes("Luis Castro"));
+  check("give read-only access to someone without a position", (await calls(page, "grant")).some((g) => g.p_person === "p-luis" && g.p_role === "lectura" && g.p_app === "secretaria"));
+  check("a local secretary sees no Block button (only the zone blocks)", (await page.locator("[data-block]").count()) === 0);
+  check("Configuración is only for the master", (await page.locator('#subnav a[href$="configuracion"]').count()) === 0);
+  check("history/access run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("role=zone", "#/ajustes/accesos"); await page.waitForSelector(".acc-list");
+  await page.locator(".acc-row", { hasText: "Daniel Pérez" }).locator("[data-block]").click(); await page.fill("dialog textarea[name=reason]", "Suspensión"); await page.click("dialog #rf [type=submit]");
+  await page.waitForFunction(() => document.querySelector(".acc-list").textContent.includes("Bloqueado"));
+  check("the zone blocks access with a reason", (await calls(page, "block")).some((b) => b.p_on && b.p_reason === "Suspensión"));
+  check("zone access run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("role=master", "#/ajustes/configuracion"); await page.waitForSelector("#dom-f");
+  await page.fill("#dom-f input", "iddimexico.org"); await page.click("#dom-f [type=submit]"); await page.waitForFunction(() => document.querySelector("main").textContent.includes("@iddimexico.org"));
+  check("master adds a church email domain", true);
+  check("settings run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page } = await open("role=society", "#/inicio"); await page.waitForSelector(".kpis");
+  await page.click("#profile-btn"); check("society secretary has no Accesos link", (await page.locator(".pp-link").count()) === 0); }
+
 // 8 practice mode: no sign-in, sample data, never calls the real database
 { const { page, errors } = await open("out=1"); await page.waitForSelector("#practice-btn");
   let external = 0; page.on("request", (r) => { if (/supabase\.co|cdn\.jsdelivr/.test(r.url())) external++; });

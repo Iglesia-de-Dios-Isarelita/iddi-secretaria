@@ -110,3 +110,14 @@ export const setMyName = (first, last, sex) => rpc("set_my_name", { p_first: fir
 export const submitFeedback = (f) => rpc("submit_feedback", { p_kind: f.kind, p_subject: f.subject, p_message: f.message, p_page: f.page || null, p_device: f.device || null, p_org: f.org || null });
 export const feedbackInbox = () => rpc("feedback_inbox");
 export const setFeedbackStatus = (id, status, note) => rpc("set_feedback_status", { p_id: id, p_status: status, p_note: note || null });
+
+// ---- change history, access, settings, home ----
+export const history = (org, person = null, entity = null, limit = 200) => rpc("history", { p_org: org, p_person: person, p_entity: entity, p_limit: limit });
+export const homeSummary = (church) => rpc("home_summary", { p_church: church });
+export const accessList = (org) => rpc("access_list", { p_org: org });
+export const accessGrant = (person, app, org, role, note) => rpc("access_grant", { p_person: person, p_app: app, p_org: org, p_role: role, p_note: note || null });
+export const accessEnd = (id, reason) => rpc("access_end", { p_id: id, p_reason: reason });
+export const accessBlock = (person, on, reason) => rpc("access_block", { p_person: person, p_on: on, p_reason: reason });
+export const settingsGet = () => rpc("settings_get");
+export const settingsDomain = (domain, active) => rpc("settings_domain", { p_domain: domain, p_active: active });
+export const settingsAdmin = (email, on) => rpc("settings_admin", { p_email: email, p_on: on });

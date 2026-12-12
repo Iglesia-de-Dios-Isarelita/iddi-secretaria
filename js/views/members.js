@@ -16,7 +16,7 @@ export async function render(view, app) {
   const socOf = new Map(); mem.forEach((m) => { if (!socOf.has(m.person_id)) socOf.set(m.person_id, []); socOf.get(m.person_id).push(m.organization_id); });
   const societies = churchId ? app.societiesOf(churchId) : [];
   const suggestions = churchId ? (await api.suggestions()).filter((s) => s.church_id === churchId) : [];
-  const canEdit = !societyOnly && (app.churches().some((c) => c.id === churchId));
+  const canEdit = !societyOnly && app.canEdit(churchId);
 
   setHTML(view, html`
     <section class="card glass">

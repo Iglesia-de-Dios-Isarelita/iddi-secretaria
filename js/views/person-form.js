@@ -60,6 +60,7 @@ export async function personForm(app, churchId, row, onDone) {
         ${field(t("photo"), html`<input type="file" name="photo" accept="image/jpeg,image/png,image/webp">`, t("photoHint"))}
         <label class="check"><input type="checkbox" name="consent"> <span>${t("photoConsent")}</span></label>
       </fieldset>
+      ${row ? field(t("changeReason"), html`<input name="reason" maxlength="200" placeholder="${t("changeReasonPh")}">`, t("changeReasonHint")) : ""}
       <p class="error-box" id="err" role="alert" hidden></p>
       <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button type="submit" class="primary">${t("save")}</button></div>
     </form>`, { wide: true });
@@ -79,8 +80,8 @@ export async function personForm(app, churchId, row, onDone) {
       let familyId = fm.family_id.value;
       if (familyId === "__new") familyId = await api.familySave(null, churchId, fm.new_family.value.trim());
       const p = Object.fromEntries(["first_name", "last_name", "sex", "birth_date", "phone", "email", "address", "preferred_language", "family_role",
-        "baptism_date", "baptism_place", "presentation_date", "joined_date", "came_from", "status", "emergency_name", "emergency_phone", "abilities", "admin_notes"]
-        .map((k) => [k, fm[k].value.trim()]));
+        "baptism_date", "baptism_place", "presentation_date", "joined_date", "came_from", "status", "emergency_name", "emergency_phone", "abilities", "admin_notes", "reason"]
+        .map((k) => [k, fm[k] ? fm[k].value.trim() : ""]));
       const id = await api.personSave({ ...p, id: row ? row.id : null, church_id: churchId, family_id: familyId || null });
       const want = new Set($$("[name=soc]:checked", fm).map((x) => x.value));
       for (const s of societies) if (want.has(s.id) !== inOrg.has(s.id)) await api.membershipSet(id, s.id, want.has(s.id));
