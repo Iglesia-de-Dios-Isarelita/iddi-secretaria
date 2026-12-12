@@ -74,8 +74,12 @@ const VIEWS = {
   "ajustes/accesos": () => import("./views/access.js"),
   "ajustes/configuracion": () => import("./views/settings.js"),
 };
+// Sections that work now come first; the ones still to come are grouped after them under "Próximamente".
 const visibleSubs = (g) => g.subs.filter(([id]) => (id !== "estructura" || app.leadsAbove()) && (id !== "comentarios" || app.ctx.reads_feedback)
-  && (id !== "accesos" || app.ctx.manages_access) && (id !== "configuracion" || app.isMaster()));
+  && (id !== "accesos" || app.ctx.manages_access) && (id !== "configuracion" || app.isMaster()))
+  .map((x, i) => [x, i]).sort((a, b) => (a[0][2] > 1) - (b[0][2] > 1) || a[1] - b[1]).map(([x]) => x);
+const soonList = (vs, item) => { const now = vs.filter((x) => x[2] <= 1), later = vs.filter((x) => x[2] > 1);
+  return html`${now.map(item)}${later.length ? html`<span class="soon-head" aria-hidden="true">${t("comingSoon")}</span>${later.map(item)}` : ""}`; };
 
 // ---------- boot ----------
 let booting = false, lastUser;
@@ -150,7 +154,7 @@ function renderShell() {
     if (!vs.length) return html`<a class="nav-item" href="#/${g.id}" data-group="${g.id}">${raw(svg(ICON[g.id]))}<span class="lab">${t(g.key)}</span></a>`;
     return html`<div class="nav-sec" data-sec="${g.id}">
       <button type="button" class="nav-item sec-btn" data-group="${g.id}" aria-expanded="false" aria-controls="subs-${g.id}">${raw(svg(ICON[g.id]))}<span class="lab">${t(g.key)}</span><span class="chev">${raw(svg(ICON.down, 16))}</span></button>
-      <div class="nav-subs" id="subs-${g.id}" hidden>${vs.map(([id, key, rel]) => html`<a class="nav-sub" href="${subHref(g, id)}" data-sub="${g.id}/${id}">${t(key)}${rel > 1 ? html` <span class="rel" title="${t("releaseShort", { n: rel })}">${rel}</span>` : ""}</a>`)}</div></div>`;
+      <div class="nav-subs" id="subs-${g.id}" hidden>${soonList(vs, ([id, key, rel]) => html`<a class="nav-sub${rel > 1 ? " later" : ""}" href="${subHref(g, id)}" data-sub="${g.id}/${id}">${t(key)}${rel > 1 ? html`<span class="visually-hidden"> (${t("comingSoon")})</span>` : ""}</a>`)}</div></div>`;
   });
   const tabIds = ["personas", "obreros", "inicio", "cultos"];
   setHTML(root, html`
@@ -215,7 +219,7 @@ function renderShell() {
 // Phone: "Más" opens every group and section in a sheet.
 function openMore() {
   const m = modal(t("more"), html`<nav class="more-list">${GROUPS.filter((g) => !g.hidden || visibleSubs(g).length).map((g) => { const vs = visibleSubs(g);
-    return html`<div class="more-group"><a class="more-head" href="${groupHref(g)}">${raw(svg(ICON[g.id]))}${t(g.key)}</a>${vs.length ? html`<div class="more-subs">${vs.map(([id, key]) => html`<a href="${subHref(g, id)}">${t(key)}</a>`)}</div>` : ""}</div>`; })}</nav>`);
+    return html`<div class="more-group"><a class="more-head" href="${groupHref(g)}">${raw(svg(ICON[g.id]))}${t(g.key)}</a>${vs.length ? html`<div class="more-subs">${soonList(vs, ([id, key, rel]) => html`<a href="${subHref(g, id)}" class="${rel > 1 ? "later" : ""}">${t(key)}${rel > 1 ? html`<span class="visually-hidden"> (${t("comingSoon")})</span>` : ""}</a>`)}</div>` : ""}</div>`; })}</nav>`);
   $$("a", m.el).forEach((a) => a.addEventListener("click", () => m.close()));
 }
 // Marks the current group and section in the side menu and the phone bar.
@@ -328,7 +332,7 @@ async function route() {
   $("#crumb").textContent = sub ? t(group.key) + " › " + t(sub[1]) : "";
   document.title = (sub ? t(sub[1]) : t(group.key)) + " · " + t("appShort");
   setHTML($("#subnav"), subs.length ? html`<nav class="pills" aria-label="${t("subMenu")}">${subs.map(([id, key, rel]) =>
-    html`<a class="pill" href="#/${group.id}/${id}" aria-current="${sub && id === sub[0] ? "page" : "false"}">${t(key)}${rel > 1 ? html`<span class="muted small">· ${t("releaseShort", { n: rel })}</span>` : ""}</a>`)}</nav>` : "");
+    html`<a class="pill${rel > 1 ? " later" : ""}" href="#/${group.id}/${id}" aria-current="${sub && id === sub[0] ? "page" : "false"}">${t(key)}${rel > 1 ? html`<span class="soon-tag">${t("comingSoon")}</span>` : ""}</a>`)}</nav>` : "");
   const key = sub ? `${group.id}/${sub[0]}` : group.id;
   const my = ++token;
   if (!VIEWS[key]) {
