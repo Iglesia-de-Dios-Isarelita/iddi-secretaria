@@ -47,7 +47,7 @@ const { page, errors } = await open("role=local");
 await page.waitForSelector(".kpis");
 check("home greets the brother", (await page.textContent(".greet")).includes("hermano Salomón"));
 check("home counts members and vacant positions", (await page.textContent(".kpis")).includes("5") && (await page.textContent(".kpis")).includes("vacantes"));
-check("six menu groups with the church logo", (await page.locator(".side .nav > [data-group], .side .nav-sec").count()) === 6 && (await page.locator(".side img[data-logo]").getAttribute("src")).includes("emblem"));
+check("six menu groups plus Ajustes, with the church logo", (await page.locator(".side .nav > [data-group], .side .nav-sec").count()) === 7 && (await page.locator(".side img[data-logo]").getAttribute("src")).includes("emblem"));
 await page.click('.side [data-group="personas"]'); await page.waitForSelector("#tbl table");
 check("sub-menu pills under Personas", (await page.locator("#subnav .pill").count()) === 4);
 check("Estructura hidden for a local secretary", !(await page.textContent("#subnav")).includes("estructura"));
@@ -346,6 +346,16 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("local secretary sees only their church, no place picker", (await page.locator("#view tbody tr").count()) === 1 && !(await page.isVisible("#place")));
   await page.click("#me-btn").catch(() => {}); 
   check("release 6 local run: no errors", !errors.length, errors.join(" | ")); }
+
+// 14 settings are easy to find
+{ const { page, errors } = await open("practica=1&role=master", "#/inicio"); await page.waitForSelector(".side");
+  check("Master Administrator sees Ajustes in the side menu", await page.isVisible('.side [data-group="ajustes"]'));
+  await page.click('.side [data-group="ajustes"]'); await page.waitForSelector('.nav-sub[data-sub="ajustes/configuracion"]');
+  check("Ajustes lists Accesos and Configuración", await page.isVisible('.nav-sub[data-sub="ajustes/configuracion"]'));
+  check("settings run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=society", "#/inicio"); await page.waitForSelector(".side");
+  check("society secretary does not see Ajustes", !(await page.isVisible('.side [data-group="ajustes"]')));
+  check("settings society run: no errors", !errors.length, errors.join(" | ")); }
 
 // 8 practice mode: no sign-in, sample data, never calls the real database
 { const { page, errors } = await open("out=1"); await page.waitForSelector("#practice-btn");
