@@ -55,7 +55,7 @@ export const app = {
 // Release plan: what each menu group holds, and in which release its sub-sections arrive.
 const GROUPS = [
   { id: "inicio", key: "gHome", subs: [] },
-  { id: "personas", key: "gPeople", subs: [["miembros", "sMembers", 1], ["sociedades", "sSocieties", 1], ["directiva", "sBoard", 1], ["directorio", "sDirectory", 1], ["estructura", "sStructure", 1]] },
+  { id: "personas", key: "gPeople", subs: [["miembros", "sMembers", 1], ["sociedades", "sSocieties", 1], ["directiva", "sBoard", 1], ["traslados", "sTransfers", 1], ["directorio", "sDirectory", 1], ["estructura", "sStructure", 1]] },
   { id: "obreros", key: "gObreros", subs: [["encargados", "sEncargados", 1], ["directorio-obreros", "sObreroDir", 2], ["promociones", "sPromotions", 2], ["suspensiones", "sSuspensions", 2], ["documentos", "sDocuments", 2], ["salidas", "sSalidas", 2]] },
   { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 1], ["seguimiento", "sFollowup", 1], ["reuniones", "sMeetings", 1], ["calendario", "sCalendar", 1], ["ceremonias", "sCeremonies", 1], ["pedir-obrero", "sAskObrero", 2]] },
   { id: "correspondencia", key: "gLetters", subs: [["circulares", "sCirculars", 1], ["biblioteca", "sLibrary", 1], ["literatura", "sLiterature", 1], ["cartas", "sLetters", 2]] },
@@ -70,6 +70,7 @@ const VIEWS = {
   "personas/sociedades": () => import("./views/societies.js"),
   "personas/directiva": () => import("./views/board.js"),
   "personas/directorio": () => import("./views/directory.js"),
+  "personas/traslados": () => import("./views/transfers.js"),
   "personas/estructura": () => import("./views/structure.js"),
   "obreros/encargados": () => import("./views/encargados.js"),
   "informes/comentarios": () => import("./views/feedback-inbox.js"),
@@ -94,7 +95,7 @@ const VIEWS = {
 // Who sees each section (Paso 2 of "qué ve cada nivel"): staff = church, zone and country people; society = society officers.
 const SEES = {
   "personas/miembros": (r) => r.staff, "personas/sociedades": (r) => r.staff || r.society, "personas/directiva": (r) => r.staff,
-  "personas/directorio": () => true, "personas/estructura": (r) => r.above,
+  "personas/directorio": () => true, "personas/estructura": (r) => r.above, "personas/traslados": (r) => r.staff,
   "obreros/*": (r) => r.leader || r.above || r.master,
   "cultos/cultos": (r) => r.staff || r.society, "cultos/reuniones": (r) => r.staff || r.society, "cultos/seguimiento": (r) => r.churchAdmin || r.society || r.master,
   "cultos/ceremonias": (r) => r.churchAdmin || r.reader || r.master, "cultos/calendario": (r) => r.churchAdmin || r.above || r.master, "cultos/pedir-obrero": (r) => r.churchAdmin || r.above || r.master,

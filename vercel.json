@@ -5,7 +5,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://djtxsjqjlbkadkixdulg.supabase.co https://cdn.jsdelivr.net; img-src 'self' data: blob: https://djtxsjqjlbkadkixdulg.supabase.co https://www.iglesiadediosisraelita.org https://rayrtuqztdc8phcw.public.blob.vercel-storage.com; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+          "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://djtxsjqjlbkadkixdulg.supabase.co https://kzaqibqbskoucabnaabf.supabase.co/functions/v1/from-secretaria https://cdn.jsdelivr.net; img-src 'self' data: blob: https://djtxsjqjlbkadkixdulg.supabase.co https://www.iglesiadediosisraelita.org https://rayrtuqztdc8phcw.public.blob.vercel-storage.com; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
         },
         {
           "key": "X-Content-Type-Options",

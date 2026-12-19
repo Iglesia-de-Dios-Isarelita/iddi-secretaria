@@ -7,6 +7,7 @@ import * as api from "../api.js";
 import { personForm, age, initials } from "./person-form.js";
 import { historyList } from "./history.js";
 import { printList } from "../lists.js";
+import { transferForm } from "./transfers.js";
 
 const locale = () => (getLang() === "es" ? "es-US" : "en-US");
 const fdate = (d) => (d ? new Intl.DateTimeFormat(locale(), { dateStyle: "long" }).format(new Date(d + "T12:00:00")) : "");
@@ -16,10 +17,10 @@ export async function renderPerson(view, app, id) {
   let p;
   try { p = await api.person(id); } catch (e) { return setHTML(view, html`<p class="error-box">${t("personNotFound")}</p><a class="btn soft" href="#/personas/miembros">← ${t("sMembers")}</a>`); }
   const canEdit = app.canEdit(p.church_id);
-  const [mem, poss, fam, files, hist] = await Promise.all([
+  const [mem, poss, fam, files, hist, mars] = await Promise.all([
     api.memberships([p.id]), api.personPositions(p.id).catch(() => []),
     p.family_id ? api.people(p.church_id).then((r) => r.filter((x) => x.family_id === p.family_id && x.id !== p.id)).catch(() => []) : [],
-    api.filesList(p.id, null).catch(() => []), api.history(p.church_id, p.id, null, 100).catch(() => [])]);
+    api.filesList(p.id, null).catch(() => []), api.history(p.church_id, p.id, null, 100).catch(() => []), api.personMarriages(p.id).catch(() => [])]);
   const photo = p.photo_path && canEdit ? await api.photoUrl(p.photo_path).catch(() => "") : "";
   const title = document.getElementById("page-title"); if (title) title.textContent = app.fullName(p);
   const crumb = document.getElementById("crumb"); if (crumb) crumb.textContent = `${t("gPeople")} › ${t("sMembers")} › ${app.fullName(p)}`;
@@ -30,10 +31,11 @@ export async function renderPerson(view, app, id) {
   const personal = [[t("sex"), p.sex ? t(p.sex === "F" ? "female" : "male") : ""], [t("birthDate"), p.birth_date ? `${fdate(p.birth_date)}${a ? ` (${t("yearsOld", { n: a })})` : ""}` : ""],
     [t("phone"), p.phone], [t("email"), p.email], [t("address"), p.address], [t("language"), p.preferred_language === "en" ? "English" : "Español"]];
   const church = [[t("baptism"), [fdate(p.baptism_date), p.baptism_place].filter(Boolean).join(" · ")], [t("presentation"), fdate(p.presentation_date)],
+    ...mars.map((m) => [t("marriage"), [fdate(m.marriage_date), t("marriedTo", { name: m.spouse }), m.place].filter(Boolean).join(" · ")]),
     [t("joinedDate"), fdate(p.joined_date)], [t("cameFrom"), p.came_from], [t("abilities"), p.abilities]];
   setHTML(view, html`
     <div class="row between"><a class="btn ghost" href="#/personas/miembros">← ${t("sMembers")}</a>
-      <span class="row">${canEdit ? html`<label class="check-inline preach-toggle"><input type="checkbox" id="preaches" ${p.preaches ? "checked" : ""}> ${t("preachesLabel")}</label><button type="button" class="primary" id="edit">${t("edit")}</button>` : ""}<button type="button" class="ghost" id="print">${t("printRecord")}</button></span></div>
+      <span class="row">${canEdit ? html`<label class="check-inline preach-toggle"><input type="checkbox" id="preaches" ${p.preaches ? "checked" : ""}> ${t("preachesLabel")}</label>${p.status === "active" ? html`<button type="button" class="ghost" id="move">${t("transferMember")}</button>` : ""}<button type="button" class="primary" id="edit">${t("edit")}</button>` : ""}<button type="button" class="ghost" id="print">${t("printRecord")}</button></span></div>
     <section class="card glass person-head">
       ${photo ? html`<img class="ph-photo" src="${photo}" alt="${t("currentPhoto")}" width="96" height="96">` : html`<span class="ph-av" aria-hidden="true">${initials(p)}</span>`}
       <div class="grow"><h2>${app.fullName(p)}</h2>
@@ -59,6 +61,7 @@ export async function renderPerson(view, app, id) {
     <section class="card glass"><h2>${t("sHistory")}</h2>${historyList(hist)}</section>`);
   const reload = () => renderPerson(view, app, id);
   const e = $("#edit", view); if (e) e.addEventListener("click", () => personForm(app, p.church_id, p, reload));
+  const mv = $("#move", view); if (mv) mv.addEventListener("click", () => transferForm(app, p.church_id, p, () => { location.hash = "#/personas/traslados"; }));
   const pr = $("#preaches", view); if (pr) pr.addEventListener("change", async () => { try { await api.personSetPreaches(p.id, pr.checked); toast(pr.checked ? t("nowPreaches") : t("saved")); } catch (x) { pr.checked = !pr.checked; toast(friendlyError(x, t), "error"); } });
   $("#print", view).addEventListener("click", () => printList(app.fullName(p), app.churchLabel(p.church_id), [t("field"), t("value")],
     [...personal, ...church, [t("societies"), mem.map((m) => app.orgName(m.organization_id)).join(", ")], [t("family"), fam.map((f) => app.fullName(f)).join(", ")],

@@ -361,6 +361,7 @@ fieldset.plain>legend{padding:0;font-weight:600}
 .doc-ic{flex:none;width:40px;height:40px;border-radius:12px;background:var(--blue-soft);color:var(--blue-ink);display:grid;place-items:center;font-size:1.125rem;font-weight:700}
 .warn-text{color:var(--warn)}
 .danger-text{color:var(--bad)}
+.spouse-box{display:grid;gap:8px;min-width:0}
 .letter-body{white-space:pre-wrap;line-height:1.6;padding:14px 16px;border-radius:14px;background:var(--blue-soft);max-height:50vh;overflow:auto}
 .ack-meter{display:inline-flex;align-items:center;gap:8px}.ack-meter meter{width:90px;height:10px}
 .steps{display:flex;gap:4px;list-style:none;margin:6px 0 0;padding:0;flex-wrap:wrap}
@@ -426,3 +427,9 @@ input[type=file]::file-selector-button:hover{background:color-mix(in srgb,var(--
 .badge.info{background:var(--blue-soft);color:var(--blue-ink)}
 .preach-toggle{margin-right:4px}
 #rq,#vq{flex:1 1 200px;min-width:0}
+
+/* zone and national Inicio */
+.home-mode{margin-bottom:4px}
+.meter{display:block;height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:6px;max-width:220px}
+.meter>span{display:block;height:100%;background:var(--blue);border-radius:999px}
+@media (forced-colors:active){.meter{border:1px solid CanvasText}.meter>span{background:Highlight}}
