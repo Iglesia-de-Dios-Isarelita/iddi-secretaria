@@ -38,6 +38,6 @@ The robot is a Content manager, so removed files go to the Shared drive's trash 
   notices. Agenda: week strip, coming dates, days he can't preach. Solicitudes: Notificar Salida and Traslado with each step.
   Expediente: rank and history, certificates, documents (approved by the Secretario local). Más: "¿Puede predicar?", letters, library.
 - Public page for the promotion QR: `/obreros/opinion/?c=<code>`. Anonymous answers, open only on the visit day.
-- Database: `supabase/migrations/20261219070000_release2_obreros.sql` (obreros, ranks, promotions, feedback, suspensions,
+- Database: `supabase/migrations/20261219090000_release2_obreros.sql` (obreros, ranks, promotions, feedback, suspensions,
   salidas, moves, signatures, certificates). It uses the Release 7 preaching tables and person_notices.
 - Test: `NODE_PATH=$(npm root -g) node tests/obreros.test.mjs`.
