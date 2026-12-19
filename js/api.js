@@ -202,6 +202,7 @@ export async function calendarAdd(kind, id, remove = false) {
   return r.ok ? j : { status: "error", note: j.error || j.note || "" };
 }
 export const calendarMine = (kind) => rpc("calendar_mine", { p_kind: kind });
+export const sermonsSearch = (q, topic, place, offset = 0) => rpc("sermons_search", { p_q: q || null, p_topic: topic || null, p_place: place || null, p_offset: offset });
 // ---- Finance link: a Tesorero named here asks Finance for access; Finance's administrator approves it there ----
 const FINANCE_LINK_FN = "https://kzaqibqbskoucabnaabf.supabase.co/functions/v1/from-secretaria";
 export const financeLinks = (church) => rpc("finance_links", { p_church: church });

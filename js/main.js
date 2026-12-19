@@ -57,7 +57,7 @@ const GROUPS = [
   { id: "inicio", key: "gHome", subs: [] },
   { id: "personas", key: "gPeople", subs: [["miembros", "sMembers", 1], ["sociedades", "sSocieties", 1], ["directiva", "sBoard", 1], ["traslados", "sTransfers", 1], ["directorio", "sDirectory", 1], ["estructura", "sStructure", 1]] },
   { id: "obreros", key: "gObreros", subs: [["encargados", "sEncargados", 1], ["directorio-obreros", "sObreroDir", 2], ["promociones", "sPromotions", 2], ["suspensiones", "sSuspensions", 2], ["documentos", "sDocuments", 2], ["salidas", "sSalidas", 2]] },
-  { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 1], ["seguimiento", "sFollowup", 1], ["reuniones", "sMeetings", 1], ["calendario", "sCalendar", 1], ["ceremonias", "sCeremonies", 1], ["pedir-obrero", "sAskObrero", 2]] },
+  { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 1], ["predicaciones", "sSermons", 1], ["seguimiento", "sFollowup", 1], ["reuniones", "sMeetings", 1], ["calendario", "sCalendar", 1], ["ceremonias", "sCeremonies", 1], ["pedir-obrero", "sAskObrero", 2]] },
   { id: "correspondencia", key: "gLetters", subs: [["circulares", "sCirculars", 1], ["biblioteca", "sLibrary", 1], ["literatura", "sLiterature", 1], ["cartas", "sLetters", 2]] },
   { id: "informes", key: "gReports", subs: [["historial", "sHistory", 1], ["estadisticas", "sStats", 1], ["tendencias", "sTrends", 1], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
   // reached from the profile menu, not the side menu
@@ -79,6 +79,7 @@ const VIEWS = {
   "cultos/ceremonias": () => import("./views/ceremonies.js"),
   "cultos/calendario": () => import("./views/preaching.js"),
   "cultos/seguimiento": () => import("./views/followups.js"),
+  "cultos/predicaciones": () => import("./views/sermons.js"),
   "mis-predicaciones": () => import("./views/my-preaching.js"),
   "correspondencia/circulares": () => import("./views/circulars.js"),
   "informes/estadisticas": () => import("./views/stats.js"),
@@ -97,7 +98,7 @@ const SEES = {
   "personas/miembros": (r) => r.staff, "personas/sociedades": (r) => r.staff || r.society, "personas/directiva": (r) => r.staff,
   "personas/directorio": () => true, "personas/estructura": (r) => r.above, "personas/traslados": (r) => r.staff,
   "obreros/*": (r) => r.leader || r.above || r.master,
-  "cultos/cultos": (r) => r.staff || r.society, "cultos/reuniones": (r) => r.staff || r.society, "cultos/seguimiento": (r) => r.churchAdmin || r.society || r.master,
+  "cultos/cultos": (r) => r.staff || r.society, "cultos/predicaciones": (r) => r.staff || r.society, "cultos/reuniones": (r) => r.staff || r.society, "cultos/seguimiento": (r) => r.churchAdmin || r.society || r.master,
   "cultos/ceremonias": (r) => r.churchAdmin || r.reader || r.master, "cultos/calendario": (r) => r.churchAdmin || r.above || r.master, "cultos/pedir-obrero": (r) => r.churchAdmin || r.above || r.master,
   "correspondencia/*": (r) => r.staff, "informes/*": (r) => r.staff,
   "informes/comentarios": () => !!app.ctx.reads_feedback, "ajustes/accesos": () => !!app.ctx.manages_access, "ajustes/configuracion": () => app.isMaster(),
@@ -114,7 +115,7 @@ const soonList = (vs, item) => { const now = vs.filter((x) => x[2] <= 1), later 
 let booting = false, lastUser;
 async function boot() {
   if (booting) return;
-  booting = true;
+  booting = true; app.solo = null;
   try {
     setHTML(root, html`<div class="center-screen"><div class="spinner" aria-hidden="true"></div><p>${t("loading")}</p></div>`);
     const session = await api.auth.session();
@@ -146,11 +147,19 @@ async function boot() {
 
 // A preacher without a position in Secretaría: one page to answer requests and mark days away.
 async function renderPreacherOnly() {
+  app.solo = null;
   setHTML(root, html`<div class="solo-page"><header class="solo-top"><span class="brand"><img data-logo="emblem" alt="" width="36" height="38"><span><strong>${t("church")}</strong><small>${t("myPreaching")}</small></span></span>
-    <button type="button" class="ghost" id="solo-out">${t("signOut")}</button></header><main id="view" class="page"></main></div>`);
+    <button type="button" class="ghost" id="solo-out">${t("signOut")}</button></header>
+    <nav class="pills solo-tabs" aria-label="${t("subMenu")}"><a class="pill" href="#/mis-predicaciones" data-solo="mine">${t("myPreaching")}</a><a class="pill" href="#/cultos/predicaciones" data-solo="lib">${t("sSermons")}</a></nav>
+    <main id="view" class="page"></main></div>`);
   $("#solo-out").addEventListener("click", () => api.auth.signOut());
   applyLogos();
-  const mod = await import("./views/my-preaching.js"); await mod.render($("#view"), app);
+  const show = async () => {
+    const lib = location.hash.startsWith("#/cultos/predicaciones");
+    $$("[data-solo]").forEach((a) => a.setAttribute("aria-current", (a.dataset.solo === "lib") === lib ? "page" : "false"));
+    const mod = await import(lib ? "./views/sermons.js" : "./views/my-preaching.js"); await mod.render($("#view"), app);
+  };
+  app.solo = show; await show();
 }
 
 function topTitle() {
@@ -367,6 +376,7 @@ function editName() {
 
 let token = 0;
 async function route() {
+  if (app.solo) return app.solo(); // the preacher-only page has its own two tabs
   const view = $("#view");
   if (!view) return;
   const parts = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean);

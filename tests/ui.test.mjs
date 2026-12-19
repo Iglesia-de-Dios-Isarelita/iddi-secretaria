@@ -489,6 +489,23 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("accepting a preaching tries the calendar without downloading", (await calls(page, "calendar")).some((c) => c.p_kind === "preaching"));
   check("calendar: no errors", !errors.length, errors.join(" | ")); }
 
+// 19 sermon library, also for a preacher without a position
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/predicaciones"); await page.waitForSelector(".sermon");
+  check("sermon library lists sermons from every church", (await page.textContent("#view")).includes("Lodi") && (await page.textContent("#view")).includes("Oakland"));
+  await page.fill("#sf input[name=q]", "Daniel 9"); await page.click("#sf [type=submit]"); await page.waitForFunction(() => document.querySelectorAll(".sermon").length === 1);
+  check("search by Bible citation", (await page.textContent(".sermon")).includes("Las setenta semanas"));
+  await page.fill("#sf input[name=q]", ""); await page.selectOption("#sf select[name=topic]", "parabolas"); await page.waitForFunction(() => [...document.querySelectorAll(".sermon .chip")].every((c) => c.textContent.includes("Parábolas")) && document.querySelectorAll(".sermon").length >= 2);
+  check("filter by topic", true);
+  check("library does not show attendance", !(await page.textContent("#view")).includes("Asistencia"));
+  check("sermon library: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=preacher", ""); await page.waitForSelector(".solo-tabs");
+  check("preacher without a position: Mis predicaciones and the library", (await page.locator(".solo-tabs .pill").count()) === 2);
+  await page.click('[data-solo="lib"]'); await page.waitForSelector(".sermon");
+  check("preacher opens the sermon library", (await page.locator(".sermon").count()) > 0 && !(await page.locator(".side").count()));
+  await page.click('[data-solo="mine"]'); await page.waitForFunction(() => document.querySelector("#view h2") && !document.querySelector(".sermon"));
+  check("and back to Mis predicaciones", true);
+  check("preacher page: no errors", !errors.length, errors.join(" | ")); }
+
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);

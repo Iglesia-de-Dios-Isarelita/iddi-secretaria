@@ -71,14 +71,14 @@ window.__MOCK = { orgs, people, memberships, positions, families, notifications,
   settings: { domains: [{ domain: "iddieua.org", active: true }, { domain: "iddioakland.org", active: true }, { domain: "iddisv.org", active: true }], admins: ["me@iddioakland.org", "superuser@iddioakland.org"] } };
 
 const desc = (root) => { const out = [root]; for (let i = 0; i < out.length; i++) orgs.filter((o) => o.parent_id === out[i]).forEach((o) => out.push(o.id)); return out; };
-const adminOrgs = { local: ["o-oak"], enc: ["o-oak"], zone: ["o-zsw"], master: ["o-int"], society: [], none: [] }[role];
+const adminOrgs = { local: ["o-oak"], enc: ["o-oak"], zone: ["o-zsw"], master: ["o-int"], society: [], none: [], preacher: [] }[role];
 const managed = new Set(adminOrgs.flatMap(desc));
 const myPositions = {
   local: [{ id: "pos-1", title: "secretario", organization_id: "o-oak", kind: "church", org_name: "Oakland" }],
   enc: [{ id: "pos-2", title: "encargado", organization_id: "o-oak", kind: "church", org_name: "Oakland" }],
   zone: [{ id: "pos-z", title: "secretario", organization_id: "o-zsw", kind: "zone", org_name: "Zona Suroeste" }],
   society: [{ id: "pos-3", title: "secretario", organization_id: "s-oakland-juvenil", kind: "society", org_name: "Sociedad Juvenil" }],
-  master: [], none: [],
+  master: [], none: [], preacher: [],
 }[role];
 const ok = (data) => ({ data, error: null });
 const err = (message) => ({ data: null, error: { message } });
@@ -316,6 +316,13 @@ const RPC = {
     if (!a.p_accept && !a.p_note) return err("Enter the reason");
     Object.assign(x, { status: a.p_accept ? "aceptado" : "rechazado", decided_at: new Date().toISOString(), decided_name: name("p-me"), decision_note: a.p_note });
     if (a.p_accept) { const pe = people.find((p) => p.id === x.person_id); pe.came_from = orgN(pe.church_id); pe.church_id = x.to_church; pe.family_id = null; } return ok(null); },
+  sermons_search: (a) => { const q = (a.p_q || "").toLowerCase(); const scope = a.p_place ? desc(a.p_place) : null;
+    const list = services.filter((s2) => (s2.title || (s2.citations || []).length) && (!a.p_topic || s2.topic === a.p_topic) && (!scope || scope.includes(s2.church_id)))
+      .map((s2) => ({ id: s2.id, service_date: s2.service_date, church: orgN(s2.church_id), zone: orgN((orgs.find((o) => o.id === s2.church_id) || {}).parent_id), title: s2.title, topic: s2.topic,
+        preacher: s2.preacher_person ? name(s2.preacher_person) : s2.preacher_name, citations: s2.citations || [], presentation_link: s2.presentation_link, presentation_file: s2.presentation_file }))
+      .filter((r) => !q || [r.title, r.preacher, r.church, ...r.citations.map((c) => c.reference + " " + (c.comment || ""))].some((x) => (x || "").toLowerCase().includes(q)))
+      .sort((x, y) => y.service_date.localeCompare(x.service_date));
+    return ok(list.slice(a.p_offset || 0, (a.p_offset || 0) + 30).map((r) => ({ ...r, total_count: list.length }))); },
   calendar_practice: (a) => { window.__MOCK.calls.push(["calendar", a]); return ok({ status: "error", note: "not_authorized" }); },
   calendar_mine: () => ok([]),
   finance_links: (a) => ok(positions.filter((x) => x.organization_id === a.p_church && x.title === "tesorero" && !x.end_date).map((x) => ({ position_id: x.id, finance_status: x.finance_status || null, finance_note: x.finance_note || null }))),
@@ -477,7 +484,7 @@ const RPC = {
   my_notices_read: () => { notices.forEach((n) => { n.read_at = n.read_at || new Date().toISOString(); }); return ok(null); },
 };
 { const baseCtx = RPC.app_context; RPC.app_context = () => { const base = baseCtx().data;
-  return ok({ ...base, person: base.person ? { ...base.person, preaches: role === "local" } : null, my_preaching: myAssign().filter((x) => ["pendiente", "confirmado"].includes(x.status)).length, notices_unread: notices.filter((n) => !n.read_at).length }); }; }
+  return ok({ ...base, person: base.person ? { ...base.person, preaches: role === "local" || role === "preacher" } : null, my_preaching: myAssign().filter((x) => ["pendiente", "confirmado"].includes(x.status)).length, notices_unread: notices.filter((n) => !n.read_at).length }); }; }
 
 export function createClient() {
   const listeners = [];
