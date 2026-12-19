@@ -3,7 +3,7 @@
 // talks to Google after the database says yes, using the robot account (GOOGLE_SERVICE_ACCOUNT) and DRIVE_ID.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const ORIGINS = ["https://iddi-secretaria.vercel.app", "http://localhost:8080"];
+const ORIGINS = ["https://iddi-secretaria.vercel.app", "https://iddi-obreros.vercel.app", "https://iddi-congregacion.vercel.app", "http://localhost:8080"];
 const DRIVE = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const FOLDER = "application/vnd.google-apps.folder";

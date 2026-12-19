@@ -30,3 +30,14 @@ The robot is a Content manager, so removed files go to the Shared drive's trash 
 - Static site, no build step: `python3 -m http.server 8080`.
 - Browser test with the practice database (js/practice-db.js): `NODE_PATH=$(npm root -g) node tests/ui.test.mjs`.
 - Practice mode for testers: https://iddi-secretaria.vercel.app/?practica=1 (sample data in the browser only, nothing saved).
+
+## Obreros app (Release 2, 19 Dec 2026)
+- Address: https://iddi-obreros.vercel.app (also https://iddi-secretaria.vercel.app/obreros/). Practice mode: add `?practica=1`
+  or use the button on the sign-in screen; "Ver como" switches between obrero, new Laico, suspended, and someone who is not an obrero.
+- Only obreros, with their church Google account. Inicio: credential (rank, church, active), next preaching to accept or decline,
+  notices. Agenda: week strip, coming dates, days he can't preach. Solicitudes: Notificar Salida and Traslado with each step.
+  Expediente: rank and history, certificates, documents (approved by the Secretario local). Más: "¿Puede predicar?", letters, library.
+- Public page for the promotion QR: `/obreros/opinion/?c=<code>`. Anonymous answers, open only on the visit day.
+- Database: `supabase/migrations/20261219070000_release2_obreros.sql` (obreros, ranks, promotions, feedback, suspensions,
+  salidas, moves, signatures, certificates). It uses the Release 7 preaching tables and person_notices.
+- Test: `NODE_PATH=$(npm root -g) node tests/obreros.test.mjs`.

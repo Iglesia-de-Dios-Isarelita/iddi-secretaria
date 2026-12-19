@@ -1,7 +1,7 @@
--- DRAFT, NOT APPLIED. Handed to the Obreros chat on 12 Dec 2026. Review there, then move to supabase/migrations with a new date.
--- Note: file_begin/file_allowed still need the "certificate" purpose (folder Personas/<name>/Certificados).
--- Release 2 — Obreros: ranks, promotions (with zone review, visit and one-day QR feedback), suspensions, documents
--- approved by the Secretario local, Notificar Salida, moves between churches, zones and countries, signatures and
+-- Release 2 — Obreros (applied from the 12 Dec draft, reviewed 19 Dec 2026 in the Obreros chat).
+-- Changes from the draft: keeps Congregación's sign-in and has_any_position (church email rule), keeps the files purposes
+-- library/circular, uses person_notices (Release 7) for notices to one person, obreros must sign in with a church email,
+-- registering an obrero turns on "Predica", a suspension turns it off and cancels pending preaching, certificate files.
 -- certificates. Everything is checked here; the apps only show what each person may see.
 
 create type public.obrero_rank as enum ('laico','ayuda','diacono','ministro');
@@ -113,16 +113,9 @@ alter table public.files add column if not exists review_status text check (revi
 alter table public.files add column if not exists reviewed_by uuid references auth.users(id);
 alter table public.files add column if not exists reviewed_at timestamptz;
 alter table public.files add column if not exists review_note text;
-alter table public.files drop constraint if exists files_purpose_check;
-alter table public.files add constraint files_purpose_check check (purpose in ('photo','person_document','org_document','certificate'));
 
--- notices for one person (obreros), besides notices for a place
-alter table public.notifications add column if not exists person_id uuid references public.people(id) on delete cascade;
+-- notices for a place can carry a link
 alter table public.notifications add column if not exists link text;
-alter table public.notifications alter column organization_id drop not null;
-drop policy if exists notifications_read on public.notifications;
-create policy notifications_read on public.notifications for select to authenticated
-  using ((organization_id is not null and exists (select 1 from private.admin_orgs() a where a = organization_id)) or (person_id is not null and person_id = private.my_person()));
 
 do $$ begin
   execute 'alter table public.obreros enable row level security';
@@ -154,7 +147,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
 $$;
 create or replace function private.is_obrero() returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
-  select exists (select 1 from public.obreros where person_id = private.my_person())
+  select private.church_domain() and exists (select 1 from public.obreros where person_id = private.my_person())
 $$;
 create or replace function private.my_name() returns text
 language sql stable security definer set search_path = public, pg_temp as $$
@@ -164,12 +157,6 @@ create or replace function private.notify_org(p_org uuid, p_title text, p_body t
 language sql security definer set search_path = public, pg_temp as $$
   insert into public.notifications(organization_id, title, body, link) select p_org, p_title, p_body, p_link where p_org is not null
 $$;
-create or replace function private.notify_person(p_person uuid, p_title text, p_body text, p_link text) returns void
-language sql security definer set search_path = public, pg_temp as $$
-  insert into public.notifications(person_id, title, body, link) values (p_person, p_title, p_body, p_link)
-$$;
-create or replace function private.pname(p uuid) returns text
-language sql stable security definer set search_path = public, pg_temp as $$ select first_name || ' ' || last_name from public.people where id = p $$;
 create or replace function private.rank_label(r public.obrero_rank) returns text
 language sql immutable as $$ select case r when 'laico' then 'Laico' when 'ayuda' then 'Ayuda' when 'diacono' then 'Diácono' else 'Ministro' end $$;
 create or replace function private.new_code(p_prefix text) returns text
@@ -194,26 +181,6 @@ language sql stable security definer set search_path = public, pg_temp as $$
 $$;
 
 -- sign-in: active obreros may sign in (Obreros app) even without a position
-create or replace function private.on_auth_user_created() returns trigger
-language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_email text := lower(new.email);
-begin
-  if not exists (select 1 from public.allowed_domains where active and domain = split_part(v_email, '@', 2)) then
-    raise exception 'This email domain is not approved for Secretaría IDDI';
-  end if;
-  if exists (select 1 from public.people where lower(email) = v_email and access_blocked_at is not null) then
-    raise exception 'This account has been blocked';
-  end if;
-  if not exists (select 1 from public.app_admins where email = v_email)
-     and not exists (select 1 from public.people pe where lower(pe.email) = v_email and pe.status = 'active' and (
-           exists (select 1 from public.positions po where po.person_id = pe.id and po.end_date is null)
-        or exists (select 1 from public.app_access a where a.person_id = pe.id and a.ended_at is null)
-        or exists (select 1 from public.obreros o where o.person_id = pe.id and o.status = 'active'))) then
-    raise exception 'This email has not been invited to Secretaría IDDI';
-  end if;
-  update public.people set user_id = new.id where lower(email) = v_email and user_id is null;
-  return new;
-end $$;
 
 -- ---------- obreros: register, list, directory ----------
 create or replace function public.obrero_save(p_person uuid, p_rank public.obrero_rank, p_since date, p_notes text) returns void
@@ -232,6 +199,7 @@ begin
   if v_old.person_id is null or v_old.rank <> p_rank then
     insert into public.obrero_ranks(person_id, rank, from_date, note) values (p_person, p_rank, coalesce(p_since, current_date), case when v_old.person_id is null then 'Registro inicial' else 'Corrección de la zona' end);
   end if;
+  update public.people set preaches = (select status = 'active' from public.obreros where person_id = p_person) where id = p_person;
   perform private.audit(case when v_old.person_id is null then 'obrero_add' else 'obrero_update' end, 'person', p_person, jsonb_build_object('rank', p_rank));
 end $$;
 
@@ -239,6 +207,7 @@ create or replace function public.obreros_list(p_org uuid) returns table (
   person_id uuid, name text, church_id uuid, church text, rank public.obrero_rank, since date, status text, email text, phone text,
   pending_docs int, open_promotion text)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
 begin
   if not private.can_read_org(p_org) then raise exception 'Not allowed'; end if;
   return query select o.person_id, pe.first_name || ' ' || pe.last_name, pe.church_id, c.name, o.rank, o.since, o.status, pe.email, pe.phone,
@@ -253,6 +222,7 @@ end $$;
 create or replace function public.obreros_directory(p_scope uuid default null) returns table (
   person_id uuid, name text, rank public.obrero_rank, church text, zone text, country text, status text)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
 begin
   if not (private.is_obrero() or private.has_any_position()) then raise exception 'Not allowed'; end if;
   return query select o.person_id, pe.first_name || ' ' || pe.last_name, o.rank, c.name,
@@ -282,7 +252,7 @@ begin
     'salidas', coalesce((select jsonb_agg(to_jsonb(x) order by x.from_date desc) from (select id, kind, from_date, to_date, destination, status, decision_note,
         (select name from public.organizations where id = visiting_church) as visiting from public.salidas where person_id = p_person) x), '[]'),
     'moves', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'status', m.status, 'to', (select name from public.organizations where id = m.to_church),
-        'from', (select name from public.organizations where id = m.from_church), 'steps', m.steps, 'requested_at', m.requested_at) order by m.requested_at desc) from public.moves m where m.person_id = p_person), '[]'),
+        'from', (select name from public.organizations where id = m.from_church), 'steps', (select jsonb_agg(e || jsonb_build_object('org_name', (select name from public.organizations where id = (e ->> 'org')::uuid))) from jsonb_array_elements(m.steps) e), 'requested_at', m.requested_at) order by m.requested_at desc) from public.moves m where m.person_id = p_person), '[]'),
     'certificates', coalesce((select jsonb_agg(jsonb_build_object('code', c.code, 'title', c.title, 'issued_at', c.issued_at, 'kind', c.kind, 'file_id', c.file_id) order by c.issued_at desc)
         from public.certificates c where c.person_id = p_person and c.revoked_at is null), '[]'));
 end $$;
@@ -301,6 +271,7 @@ begin
 end $$;
 create or replace function public.documents_pending(p_org uuid) returns table (id uuid, person_id uuid, person text, church text, name text, doc_type text, size_bytes bigint, created_at timestamptz)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
 begin
   if not private.can_read_org(p_org) then raise exception 'Not allowed'; end if;
   return query select f.id, f.person_id, private.pname(f.person_id), c.name, f.name, f.doc_type, f.size_bytes, f.created_at
@@ -345,6 +316,7 @@ end $$;
 create or replace function public.promotions_list(p_org uuid) returns table (id uuid, person_id uuid, person text, church text, from_rank public.obrero_rank, to_rank public.obrero_rank,
   status text, requested_at timestamptz, visit_date date, signed text[], can_act boolean)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
 begin
   if not private.can_read_org(p_org) then raise exception 'Not allowed'; end if;
   return query select pr.id, pr.person_id, private.pname(pr.person_id), c.name, pr.from_rank, pr.to_rank, pr.status, pr.requested_at, pr.visit_date,
@@ -506,7 +478,8 @@ begin
     perform private.sign('suspension', p_id, 'national', 'Nacional', p_sig);
     update public.suspensions set status = 'active' where id = p_id;
     update public.obreros set status = 'suspended' where person_id = s.person_id;
-    update public.people set access_blocked_at = now(), access_blocked_reason = 'Suspensión' where id = s.person_id;
+    update public.people set access_blocked_at = now(), access_blocked_reason = 'Suspensión', preaches = false where id = s.person_id;
+    update public.preaching_assignments set status = 'cancelado', cancel_reason = 'Suspensión' where preacher_person = s.person_id and service_date >= current_date and status in ('pendiente','confirmado');
     perform private.notify_org(s.church_id, 'Obrero suspendido', private.pname(s.person_id) || ' no puede predicar mientras dure la suspensión.', '#/obreros/suspensiones');
   else
     if coalesce(btrim(p_note), '') = '' then raise exception 'Enter the reason'; end if;
@@ -525,6 +498,7 @@ begin
   update public.suspensions set status = 'ended', ended_at = now(), end_note = nullif(btrim(p_note), '') where id = p_id;
   update public.obreros set status = 'active' where person_id = s.person_id;
   update public.people set access_blocked_at = null, access_blocked_reason = null where id = s.person_id and access_blocked_reason = 'Suspensión';
+  update public.people set preaches = true where id = s.person_id;
   perform private.notify_person(s.person_id, 'Suspensión terminada', 'Puede volver a predicar y a entrar a las apps.', '#/inicio');
   perform private.notify_org(s.church_id, 'Suspensión terminada', private.pname(s.person_id), '#/obreros/suspensiones');
   perform private.audit('suspension_end', 'person', s.person_id, jsonb_build_object('reason', p_note));
@@ -533,6 +507,7 @@ end $$;
 create or replace function public.suspensions_list(p_org uuid) returns table (id uuid, person_id uuid, person text, church text, status text, start_date date, planned_end date,
   reason text, letter text, letter_audience text, signatures jsonb, can_co_approve boolean, can_end boolean)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
 begin
   if not private.can_read_org(p_org) then raise exception 'Not allowed'; end if;
   return query select s.id, s.person_id, private.pname(s.person_id), c.name, s.status, s.start_date, s.planned_end,
@@ -593,6 +568,7 @@ end $$;
 create or replace function public.salidas_list(p_org uuid) returns table (id uuid, person_id uuid, person text, church text, kind text, from_date date, to_date date,
   destination text, visiting text, note text, status text, can_decide boolean)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
 begin
   if not private.can_read_org(p_org) then raise exception 'Not allowed'; end if;
   return query select s.id, s.person_id, private.pname(s.person_id), c.name, s.kind, s.from_date, s.to_date, s.destination,
@@ -674,6 +650,7 @@ end $$;
 create or replace function public.moves_list(p_org uuid) returns table (id uuid, person_id uuid, person text, from_church text, to_church text, reason text, status text,
   steps jsonb, requested_at timestamptz, can_decide boolean)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
 begin
   if not private.can_read_org(p_org) then raise exception 'Not allowed'; end if;
   return query select m.id, m.person_id, private.pname(m.person_id), (select name from public.organizations where id = m.from_church), (select name from public.organizations where id = m.to_church),
@@ -696,41 +673,12 @@ begin
   if v_me is null or not private.is_obrero() then return null; end if;
   return public.obrero_file(v_me) || jsonb_build_object(
     'church', (select jsonb_build_object('id', c.id, 'name', c.name) from public.people p join public.organizations c on c.id = p.church_id where p.id = v_me),
-    'notices', coalesce((select jsonb_agg(jsonb_build_object('title', n.title, 'body', n.body, 'at', n.created_at, 'link', n.link) order by n.created_at desc) from (select * from public.notifications where person_id = v_me order by created_at desc limit 20) n), '[]'));
+    'notices', coalesce((select jsonb_agg(jsonb_build_object('title', n.title, 'body', n.body, 'at', n.created_at, 'link', n.link, 'read', n.read_at is not null) order by n.created_at desc) from (select * from public.person_notices where person_id = v_me order by created_at desc limit 20) n), '[]'));
 end $$;
 
 -- app_context also says whether the person is an obrero
-create or replace function public.app_context() returns jsonb
-language sql stable security definer set search_path = public, pg_temp as $$
-  select jsonb_build_object(
-    'email', auth.jwt() ->> 'email',
-    'is_master', private.is_master(),
-    'reads_feedback', private.reads_feedback(),
-    'prefs', (select jsonb_build_object('language', language, 'appearance', appearance, 'accent', accent) from public.user_preferences where user_id = auth.uid()),
-    'person', (select jsonb_build_object('id', id, 'first_name', first_name, 'last_name', last_name, 'sex', sex, 'church_id', church_id)
-               from public.people where id = private.my_person()),
-    'obrero', (select jsonb_build_object('rank', rank, 'status', status) from public.obreros where person_id = private.my_person()),
-    'positions', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'custom_title', p.custom_title,
-                      'organization_id', o.id, 'kind', o.kind, 'org_name', o.name) order by o.kind)
-                    from public.positions p join public.organizations o on o.id = p.organization_id
-                    where p.person_id = private.my_person() and p.end_date is null), '[]'::jsonb),
-    'access', coalesce((select jsonb_agg(jsonb_build_object('app', a.app, 'role', a.role, 'organization_id', a.organization_id, 'org_name', o.name))
-                    from public.app_access a join public.organizations o on o.id = a.organization_id
-                    where a.person_id = private.my_person() and a.ended_at is null), '[]'::jsonb),
-    'manages_access', private.is_master() or exists (select 1 from public.positions p where p.person_id = private.my_person() and p.end_date is null
-                    and p.title in ('encargado','suplente','secretario') and exists (select 1 from public.organizations o where o.id = p.organization_id and o.kind in ('international','national','zone','church'))),
-    'admin_orgs', coalesce((select jsonb_agg(a) from private.admin_orgs() a), '[]'::jsonb),
-    'read_orgs', coalesce((select jsonb_agg(r) from (select distinct r from private.read_orgs() r) x), '[]'::jsonb),
-    'society_orgs', coalesce((select jsonb_agg(s) from private.society_orgs() s), '[]'::jsonb))
-$$;
 
 -- obreros may read the church structure (to choose a church for a visit or a move)
-create or replace function private.has_any_position() returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
-  select private.is_master()
-    or exists (select 1 from public.positions where person_id = private.my_person() and end_date is null)
-    or exists (select 1 from public.app_access where person_id = private.my_person() and ended_at is null and app = 'secretaria')
-$$;
 create or replace function public.churches_list() returns table (id uuid, name text, zone text, country text)
 language sql stable security definer set search_path = public, pg_temp as $$
   select c.id, c.name, (select z.name from public.organizations z where z.id = private.org_up(c.id, 'zone')), (select n.name from public.organizations n where n.id = private.org_up(c.id, 'national'))
@@ -754,3 +702,127 @@ begin
   grant execute on function public.certificate_verify(text), public.feedback_form(text), public.feedback_submit(text,jsonb,text) to anon, authenticated;
   revoke execute on function private.sign(text,uuid,text,text,jsonb), private.notify_org(uuid,text,text,text), private.notify_person(uuid,text,text,text) from authenticated;
 end $$;
+
+-- an obrero reads what his church's zone, country and the international office publish
+create or replace function private.obrero_sees(p_org uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select private.is_obrero() and p_org in (select private.ancestors(pe.church_id) from public.people pe where pe.id = private.my_person())
+$$;
+
+-- ---------- files: certificates (PDF made on the device, saved to the person's folder) ----------
+create or replace function private.file_allowed(p_purpose text, p_person uuid, p_org uuid, p_write boolean)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select case p_purpose
+    when 'photo' then exists (select 1 from public.people pe where pe.id = p_person and private.can_manage(pe.church_id))
+    when 'person_document' then exists (select 1 from public.people pe where pe.id = p_person
+                                  and (private.can_manage(pe.church_id) or pe.id = private.my_person()))
+    when 'org_document' then private.can_manage(p_org)
+    when 'library' then case when p_write then private.can_publish(p_org) else (private.has_any_position() and private.sees_org(p_org)) or private.obrero_sees(p_org) end
+    when 'circular' then case when p_write then private.can_publish(p_org) else private.has_any_position() and private.sees_org(p_org) end
+    when 'certificate' then exists (select 1 from public.people pe where pe.id = p_person
+                                  and (case when p_write then private.can_manage(pe.church_id) or private.zone_admin_for(pe.church_id)
+                                            else private.can_read_org(pe.church_id) or pe.id = private.my_person() end))
+    else false end
+$$;
+
+create or replace function public.file_begin(p_purpose text, p_person uuid, p_org uuid, p_name text, p_mime text, p_size bigint)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_org uuid := p_org; v_id uuid; v_path text[]; v_who text;
+begin
+  if auth.uid() is null then raise exception 'Not allowed'; end if;
+  if p_purpose in ('photo','person_document','certificate') then
+    select church_id, last_name || ', ' || first_name || ' · ' || left(id::text, 8) into v_org, v_who from public.people where id = p_person;
+    if v_org is null then raise exception 'Not found'; end if;
+  end if;
+  if not private.file_allowed(p_purpose, p_person, v_org, true) then raise exception 'Not allowed'; end if;
+  if p_purpose = 'photo' and p_mime not in ('image/jpeg','image/png','image/webp') then raise exception 'Photos must be JPG, PNG or WebP'; end if;
+  if p_purpose = 'photo' and p_size > 5242880 then raise exception 'The photo is larger than 5 MB'; end if;
+  if p_purpose = 'certificate' and p_mime <> 'application/pdf' then raise exception 'Certificates must be PDF'; end if;
+  if p_size > 26214400 then raise exception 'The file is larger than 25 MB'; end if;
+  insert into public.files(created_by, purpose, person_id, organization_id, name, mime, size_bytes)
+  values (auth.uid(), p_purpose, case when p_purpose in ('photo','person_document','certificate') then p_person end, v_org, left(p_name, 200), p_mime, p_size)
+  returning id into v_id;
+  v_path := private.org_path(v_org);
+  v_path := v_path || case p_purpose when 'photo' then array['Personas', v_who, 'Fotos']
+                                     when 'person_document' then array['Personas', v_who, 'Documentos']
+                                     when 'certificate' then array['Personas', v_who, 'Certificados']
+                                     when 'library' then array['Biblioteca']
+                                     when 'circular' then array['Circulares']
+                                     else array['Documentos'] end;
+  return jsonb_build_object('file_id', v_id, 'folders', to_jsonb(v_path));
+end $$;
+
+-- ---------- Obreros app ----------
+create or replace function public.obrero_library(p_category text default null, p_q text default null)
+returns table(id uuid, org_name text, org_kind text, category text, title text, description text, number text, status text,
+              has_file boolean, file_name text, file_id uuid, link text, published_on date)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select d.id, o.name, o.kind::text, d.category, d.title, d.description, d.number, d.status, d.file_id is not null, f.name, d.file_id, d.link, d.published_on
+  from public.library_docs d join public.organizations o on o.id = d.organization_id
+  left join public.files f on f.id = d.file_id and f.status = 'active'
+  where d.removed_at is null and private.obrero_sees(d.organization_id)
+    and (p_category is null or d.category = p_category)
+    and (coalesce(btrim(p_q), '') = '' or (d.title || ' ' || coalesce(d.number, '') || ' ' || coalesce(d.description, '')) ilike '%' || btrim(p_q) || '%')
+  order by d.published_on desc, d.number desc nulls last, d.title
+  limit 300
+$$;
+
+-- everything the Obreros app shows on Inicio in one call
+create or replace function public.obrero_home() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_me uuid := private.my_person(); v_church uuid;
+begin
+  if v_me is null or not private.is_obrero() then
+    return jsonb_build_object('obrero', false, 'email', auth.jwt() ->> 'email');
+  end if;
+  select church_id into v_church from public.people where id = v_me;
+  return jsonb_build_object(
+    'obrero', true,
+    'person', (select jsonb_build_object('id', pe.id, 'first_name', pe.first_name, 'last_name', pe.last_name, 'email', pe.email) from public.people pe where pe.id = v_me),
+    'rank', (select rank from public.obreros where person_id = v_me),
+    'since', (select since from public.obreros where person_id = v_me),
+    'status', (select status from public.obreros where person_id = v_me),
+    'church', (select name from public.organizations where id = v_church),
+    'zone', (select name from public.organizations where id = private.org_up(v_church, 'zone')),
+    'country', (select name from public.organizations where id = private.org_up(v_church, 'national')),
+    'preaching', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'church', c.name, 'service_date', a.service_date, 'service_time', a.service_time,
+        'service_type', a.service_type, 'status', a.status, 'note', a.note) order by a.service_date, a.service_time)
+      from public.preaching_assignments a join public.organizations c on c.id = a.church_id
+      where a.preacher_person = v_me and a.service_date >= current_date and a.status in ('pendiente','confirmado')), '[]'),
+    'unavailable', coalesce((select jsonb_agg(jsonb_build_object('id', u.id, 'from_date', u.from_date, 'to_date', u.to_date, 'note', u.note) order by u.from_date)
+      from public.preacher_unavailable u where u.person_id = v_me and u.to_date >= current_date), '[]'),
+    'notices', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'title', n.title, 'body', n.body, 'at', n.created_at, 'read', n.read_at is not null) order by n.created_at desc)
+      from (select * from public.person_notices where person_id = v_me order by created_at desc limit 20) n), '[]'),
+    'pending_requests', (select count(*) from public.salidas where person_id = v_me and status = 'pending') + (select count(*) from public.moves where person_id = v_me and status = 'pending'));
+end $$;
+
+-- app_context: also says whether the person is an obrero
+create or replace function public.app_context() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'email', auth.jwt() ->> 'email',
+    'is_master', private.is_master(),
+    'reads_feedback', private.reads_feedback(),
+    'prefs', (select jsonb_build_object('language', language, 'appearance', appearance, 'accent', accent) from public.user_preferences where user_id = auth.uid()),
+    'person', (select jsonb_build_object('id', id, 'first_name', first_name, 'last_name', last_name, 'sex', sex, 'church_id', church_id, 'preaches', preaches)
+               from public.people where id = private.my_person()),
+    'obrero', (select jsonb_build_object('rank', rank, 'status', status) from public.obreros where person_id = private.my_person() and private.church_domain()),
+    'positions', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'custom_title', p.custom_title,
+                      'organization_id', o.id, 'kind', o.kind, 'org_name', o.name, 'parent_id', o.parent_id) order by o.kind)
+                    from public.positions p join public.organizations o on o.id = p.organization_id
+                    where p.person_id = private.my_person() and p.end_date is null), '[]'::jsonb),
+    'access', coalesce((select jsonb_agg(jsonb_build_object('app', a.app, 'role', a.role, 'organization_id', a.organization_id, 'org_name', o.name))
+                    from public.app_access a join public.organizations o on o.id = a.organization_id
+                    where a.person_id = private.my_person() and a.ended_at is null), '[]'::jsonb),
+    'manages_access', private.is_master() or exists (select 1 from public.positions p where p.person_id = private.my_person() and p.end_date is null
+                    and p.title in ('encargado','suplente','secretario') and exists (select 1 from public.organizations o where o.id = p.organization_id and o.kind in ('international','national','zone','church'))),
+    'admin_orgs', coalesce((select jsonb_agg(a) from private.admin_orgs() a), '[]'::jsonb),
+    'read_orgs', coalesce((select jsonb_agg(r) from (select distinct r from private.read_orgs() r) x), '[]'::jsonb),
+    'society_orgs', coalesce((select jsonb_agg(s) from private.society_orgs() s), '[]'::jsonb),
+    'my_preaching', (select count(*) from public.preaching_assignments a where a.preacher_person = private.my_person() and a.service_date >= current_date and a.status in ('pendiente','confirmado')),
+    'notices_unread', (select count(*) from public.person_notices n where n.person_id = private.my_person() and n.read_at is null))
+$$;
+
+revoke execute on function public.obrero_library(text,text), public.obrero_home() from public, anon;
+grant execute on function public.obrero_library(text,text), public.obrero_home() to authenticated;
+grant execute on function private.obrero_sees(uuid) to authenticated;

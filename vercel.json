@@ -43,6 +43,15 @@
       ]
     },
     {
+      "source": "/obreros/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
       "source": "/manifest.webmanifest",
       "headers": [
         {
@@ -62,6 +71,17 @@
         }
       ],
       "destination": "/congregacion/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "iddi-obreros.vercel.app"
+        }
+      ],
+      "destination": "/obreros/",
       "permanent": false
     }
   ]
