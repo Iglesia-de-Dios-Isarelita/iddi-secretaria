@@ -106,7 +106,9 @@ async function regionHome(view, app, regions) {
 export async function render(view, app) {
   const churchId = app.churchId;
   const regions = app.roles().societyOnly ? [] : regionsOf(app);
-  if (regions.length && (store(MODE_KEY) !== "church" || !churchId)) return regionHome(view, app, regions);
+  if (regions.length && (store(MODE_KEY) !== "church" || !churchId)) {
+    try { return await regionHome(view, app, regions); } catch (e) { if (!churchId) throw e; } // summary not available: show the church's Inicio
+  }
   if (!churchId || app.roles().societyOnly) return societyHome(view, app);
   const canEdit = app.canEdit(churchId);
   const [people, held, sugg, notes, sum, week, days, fsum, recent] = await Promise.all([api.people(churchId), api.directory(null, churchId), api.suggestions(), api.notifications(), api.homeSummary(churchId), api.weekActivity(churchId).catch(() => null),
