@@ -175,7 +175,7 @@ const ancestorsOf = (oid) => { const out = []; let o = orgs.find((x) => x.id ===
 const canWriteOrg = (oid) => managed.has(oid) || (role === "society" && oid === "s-oakland-juvenil");
 const blocked = new Map();
 // release 7 state
-const roll = {}, rollTaken = {}, svVisitors = {}, visitors = [], followups = [], assignments = [], away = [], notices = [], transfers = [];
+const roll = {}, rollTaken = {}, svVisitors = {}, visitors = [], followups = [], assignments = [], away = [], notices = [], transfers = [], minutes = [], agreements = [];
 const AGES = { infantil: [0, 12, null], juvenil: [13, 29, null], femenil: [30, null, "F"], varonil: [30, null, "M"] };
 orgs.filter((o) => o.kind === "society" && AGES[o.subtype]).forEach((o) => { const [x, y, z] = AGES[o.subtype]; Object.assign(o, { age_min: x, age_max: y, sex_rule: z }); });
 const societyFor = (church, age, sex) => { if (age == null) return null; const c = orgs.filter((o) => o.parent_id === church && o.kind === "society" && (o.age_min == null || age >= o.age_min) && (o.age_max == null || age <= o.age_max) && (!o.sex_rule || o.sex_rule === sex));
@@ -183,6 +183,9 @@ const societyFor = (church, age, sex) => { if (age == null) return null; const c
 const myAssign = () => assignments.filter((x) => x.preacher_person === "p-me");
 if (window.__PRACTICE) {
   people.find((p) => p.id === "p-dan").preaches = true; people.find((p) => p.id === "p-me").preaches = true;
+  minutes.push({ id: "mn-1", organization_id: "o-oak", meeting_date: dAdd(-20), title: "Junta de directiva", attendees: "Hno. Daniel Pérez, Hno. Salomón Hernández, Hna. Marta Ríos", body: "Se oró y se leyó el acta anterior. Se habló del techo del salón y de la convención de zona." });
+  agreements.push({ id: "ag-1", minute_id: "mn-1", organization_id: "o-oak", number: "AL-" + dAdd(-20).slice(0, 4) + "-001", body: "Pedir tres presupuestos para reparar el techo del salón.", status: "vigente" },
+    { id: "ag-2", minute_id: "mn-1", organization_id: "o-oak", number: "AL-" + dAdd(-20).slice(0, 4) + "-002", body: "Enviar a la zona la lista de hermanos que van a la convención.", status: "cumplido" });
   transfers.push({ id: "tr-1", person_id: "p-pedro", from_church: "o-lodi", to_church: "o-oak", status: "pendiente", note: "Se mudó a Oakland por trabajo", requested_at: new Date(Date.now() - 2 * 864e5).toISOString(), requested_name: "Ruth Medina" });
   const jose = people.find((p) => p.first_name === "José"), elena = people.find((p) => p.first_name === "Elena");
   if (jose && elena) marriages.push({ id: "mr-1", church_id: "o-oak", marriage_date: dAdd(-75), spouse1_id: jose.id, spouse1_name: null, spouse2_id: elena.id, spouse2_name: null,
@@ -316,6 +319,23 @@ const RPC = {
     if (!a.p_accept && !a.p_note) return err("Enter the reason");
     Object.assign(x, { status: a.p_accept ? "aceptado" : "rechazado", decided_at: new Date().toISOString(), decided_name: name("p-me"), decision_note: a.p_note });
     if (a.p_accept) { const pe = people.find((p) => p.id === x.person_id); pe.came_from = orgN(pe.church_id); pe.church_id = x.to_church; pe.family_id = null; } return ok(null); },
+  minutes_list: (a) => { const ok2 = managed.has(a.p_org) || myPositions.some((x) => x.organization_id === a.p_org); if (!ok2) return err("Not allowed");
+    return ok(minutes.filter((m) => m.organization_id === a.p_org && !m.removed && (!a.p_year || +m.meeting_date.slice(0, 4) === a.p_year)).sort((x, y) => y.meeting_date.localeCompare(x.meeting_date))
+      .map((m) => ({ ...m, org_name: orgN(m.organization_id), created_name: name("p-me"), can_edit: true, agreements: agreements.filter((g) => g.minute_id === m.id).sort((x, y) => x.number.localeCompare(y.number)) }))); },
+  agreements_list: (a) => ok(agreements.filter((g) => g.organization_id === a.p_org && (!a.p_status || g.status === a.p_status) && !(minutes.find((m) => m.id === g.minute_id) || {}).removed)
+    .map((g) => { const m = minutes.find((x) => x.id === g.minute_id); return { ...g, meeting_date: m.meeting_date, minute_title: m.title }; }).sort((x, y) => y.number.localeCompare(x.number))),
+  minute_save: (a) => { const p = a.p; window.__MOCK.calls.push(["minute", p]); const org = p.id ? minutes.find((m) => m.id === p.id).organization_id : p.organization_id;
+    if (!managed.has(org) && !myPositions.some((x) => x.organization_id === org)) return err("Not allowed"); if (!p.meeting_date) return err("Choose the date"); if (p.meeting_date > dAdd(0)) return err("Record it after it happens");
+    let m = p.id && minutes.find((x) => x.id === p.id); if (!m) { m = { id: id("mn"), organization_id: org }; minutes.push(m); }
+    Object.assign(m, { meeting_date: p.meeting_date, title: p.title, attendees: p.attendees, body: p.body });
+    const kind = (orgs.find((o) => o.id === org) || {}).kind, pre = kind === "church" ? "AL" : kind === "society" ? "AS" : "AD", yr = p.meeting_date.slice(0, 4);
+    for (const g of p.agreements || []) { if (g.id) { const x = agreements.find((y) => y.id === g.id); if (x && x.status === "vigente") x.body = g.body; continue; }
+      const n = agreements.filter((y) => y.organization_id === org && y.number.startsWith(pre + "-" + yr)).length + 1;
+      agreements.push({ id: id("ag"), minute_id: m.id, organization_id: org, number: `${pre}-${yr}-${String(n).padStart(3, "0")}`, body: g.body, status: "vigente" }); }
+    return ok(m.id); },
+  minute_remove: (a) => { window.__MOCK.calls.push(["minute_remove", a]); const m = minutes.find((x) => x.id === a.p_id); if (agreements.some((g) => g.minute_id === m.id && g.status !== "vigente")) return err("This record has agreements already fulfilled or repealed"); m.removed = true; return ok(null); },
+  agreement_status: (a) => { window.__MOCK.calls.push(["agreement", a]); if (a.p_status === "derogado" && !(a.p_note || "").trim()) return err("Say why it was repealed");
+    Object.assign(agreements.find((g) => g.id === a.p_id), { status: a.p_status, status_note: a.p_note }); return ok(null); },
   sermons_search: (a) => { const q = (a.p_q || "").toLowerCase(); const scope = a.p_place ? desc(a.p_place) : null;
     const list = services.filter((s2) => (s2.title || (s2.citations || []).length) && (!a.p_topic || s2.topic === a.p_topic) && (!scope || scope.includes(s2.church_id)))
       .map((s2) => ({ id: s2.id, service_date: s2.service_date, church: orgN(s2.church_id), zone: orgN((orgs.find((o) => o.id === s2.church_id) || {}).parent_id), title: s2.title, topic: s2.topic,

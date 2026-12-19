@@ -506,6 +506,27 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("and back to Mis predicaciones", true);
   check("preacher page: no errors", !errors.length, errors.join(" | ")); }
 
+// 20 minutes and agreements
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/actas"); await page.waitForSelector(".minute");
+  check("board minutes listed and marked private", (await page.textContent("#view")).includes("Junta de directiva") && (await page.textContent("#view")).includes("privadas"));
+  await page.click(".minute summary"); await page.waitForSelector(".minute details[open] .minute-body");
+  check("minutes open with their agreements", (await page.textContent(".minute-body")).includes("-001"));
+  await page.click("#new"); await page.waitForSelector("dialog[open] #mnf");
+  await page.fill("dialog textarea[name=body]", "Se habló de la limpieza del templo."); await page.click("dialog #add-ag"); await page.fill("dialog .ag-row:last-child textarea", "Hacer limpieza general el primer domingo.");
+  await page.click("dialog #mnf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const mn = (await calls(page, "minute"))[0];
+  check("new minutes saved with one new agreement", mn && mn.organization_id === "o-oak" && mn.agreements.length === 1 && !mn.agreements[0].id);
+  await page.click('[data-tab="acuerdos"]'); await page.waitForSelector("tr[data-ag]");
+  check("agreements in force are listed with numbers", (await page.locator("tr[data-ag]").count()) === 2 && /AL-\d{4}-003/.test(await page.textContent("#view table")));
+  await page.locator("tr[data-ag]").first().locator("[data-done]").click(); await page.waitForFunction(() => document.querySelectorAll("tr[data-ag]").length === 1);
+  check("agreement marked fulfilled", (await calls(page, "agreement")).some((c) => c.p_status === "cumplido"));
+  await page.locator("tr[data-ag] [data-repeal]").click(); await page.fill("dialog input[name=reason]", "Ya no aplica"); await page.click("dialog #rf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("agreement repealed with a reason", (await calls(page, "agreement")).some((c) => c.p_status === "derogado" && c.p_note === "Ya no aplica"));
+  check("minutes: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=society", "#/cultos/actas"); await page.waitForSelector("#view .card");
+  check("society secretary keeps her society's minutes only", !(await page.locator("#place").count()) && (await page.textContent("#view")).includes("Juvenil") && !(await page.textContent("#view")).includes("privadas"));
+  check("society minutes: no errors", !errors.length, errors.join(" | ")); }
+
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
