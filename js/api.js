@@ -194,6 +194,14 @@ export const transferRequest = (person, to, note) => rpc("transfer_request", { p
 export const transferCancel = (id, reason) => rpc("transfer_cancel", { p_id: id, p_reason: reason });
 export const transferDecide = (id, accept, note) => rpc("transfer_decide", { p_id: id, p_accept: accept, p_note: note || null });
 export const churchesAll = () => rpc("churches_all", {});
+// ---- calendar: the person's own church Google Calendar ("calendar" Edge Function) ----
+export async function calendarAdd(kind, id, remove = false) {
+  if (PRACTICE || window.__MOCK) return rpc("calendar_practice", { p_kind: kind, p_id: id });
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/calendar`, { method: "POST", headers: { ...(await driveHeaders()), "Content-Type": "application/json" }, body: JSON.stringify({ kind, id, remove }) });
+  const j = await r.json().catch(() => ({}));
+  return r.ok ? j : { status: "error", note: j.error || j.note || "" };
+}
+export const calendarMine = (kind) => rpc("calendar_mine", { p_kind: kind });
 // ---- Finance link: a Tesorero named here asks Finance for access; Finance's administrator approves it there ----
 const FINANCE_LINK_FN = "https://kzaqibqbskoucabnaabf.supabase.co/functions/v1/from-secretaria";
 export const financeLinks = (church) => rpc("finance_links", { p_church: church });

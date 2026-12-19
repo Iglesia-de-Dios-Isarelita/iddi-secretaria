@@ -316,6 +316,8 @@ const RPC = {
     if (!a.p_accept && !a.p_note) return err("Enter the reason");
     Object.assign(x, { status: a.p_accept ? "aceptado" : "rechazado", decided_at: new Date().toISOString(), decided_name: name("p-me"), decision_note: a.p_note });
     if (a.p_accept) { const pe = people.find((p) => p.id === x.person_id); pe.came_from = orgN(pe.church_id); pe.church_id = x.to_church; pe.family_id = null; } return ok(null); },
+  calendar_practice: (a) => { window.__MOCK.calls.push(["calendar", a]); return ok({ status: "error", note: "not_authorized" }); },
+  calendar_mine: () => ok([]),
   finance_links: (a) => ok(positions.filter((x) => x.organization_id === a.p_church && x.title === "tesorero" && !x.end_date).map((x) => ({ position_id: x.id, finance_status: x.finance_status || null, finance_note: x.finance_note || null }))),
   finance_link_practice: (a) => { window.__MOCK.calls.push(["finance", a]); return ok({ status: "enviado", note: "Esperando aprobación en Finanzas" }); },
   finance_link_mark: (a) => { const x = positions.find((y) => y.id === a.p_position); if (!x) return err("Not allowed"); Object.assign(x, { finance_status: a.p_status, finance_note: a.p_note }); return ok(null); },

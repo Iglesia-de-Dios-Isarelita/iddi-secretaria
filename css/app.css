@@ -433,3 +433,4 @@ input[type=file]::file-selector-button:hover{background:color-mix(in srgb,var(--
 .meter{display:block;height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:6px;max-width:220px}
 .meter>span{display:block;height:100%;background:var(--blue);border-radius:999px}
 @media (forced-colors:active){.meter{border:1px solid CanvasText}.meter>span{background:Highlight}}
+@media (max-width:640px){.hide-sm{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}

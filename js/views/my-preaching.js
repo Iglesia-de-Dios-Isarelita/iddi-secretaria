@@ -5,6 +5,10 @@ import { html, setHTML, $, $$, friendlyError } from "../util.js";
 import { field, empty, modal, toast } from "../ui.js";
 import * as api from "../api.js";
 import { today, fmtDay, fmtTime } from "../dates.js";
+import { addToCalendar } from "../calendar.js";
+
+// what goes on the calendar for one preaching (the .ics file uses it when Google Calendar is not linked yet)
+const calEvent = (r) => ({ title: `${t("preachAt")} · ${r.church}`, date: r.service_date, time: r.service_time, minutes: 90, place: r.church_address || "", notes: r.note || "" });
 
 export async function render(view) {
   const at = location.hash;
@@ -15,7 +19,8 @@ export async function render(view) {
   const item = (r, actions) => html`<li data-id="${r.id}"><span class="mt-date" aria-hidden="true"><strong>${Number(r.service_date.slice(8, 10))}</strong><small>${fmtDay(r.service_date, { month: "short" })}</small></span>
     <span class="who grow"><strong>${r.church}</strong><small>${fmtDay(r.service_date, { weekday: "long", day: "numeric", month: "long" })}${r.service_time ? " · " + fmtTime(r.service_time) : ""} · ${t("st2_" + r.service_type)}</small>
       ${r.note ? html`<small class="muted">${r.note}</small>` : ""}${r.requested_name ? html`<small class="muted">${t("askedBy", { name: r.requested_name })}</small>` : ""}</span>
-    ${actions ? html`<span class="row"><button type="button" class="ghost danger-text" data-no>${t("decline")}</button><button type="button" class="primary" data-yes>${t("accept")}</button></span>` : html`<button type="button" class="ghost" data-no>${t("cannotGo")}</button>`}</li>`;
+    ${actions ? html`<span class="row"><button type="button" class="ghost danger-text" data-no>${t("decline")}</button><button type="button" class="primary" data-yes>${t("accept")}</button></span>`
+      : html`<span class="row"><button type="button" class="soft" data-cal>📅 ${t("addCalendar")}</button><button type="button" class="ghost" data-no>${t("cannotGo")}</button></span>`}</li>`;
   setHTML(view, html`
     <section class="card glass stack"><h2>${t("requestsToAnswer")}</h2>${open.length ? html`<ul class="list">${open.map((r) => item(r, true))}</ul>` : empty(t("noRequests"))}</section>
     <section class="card glass stack"><h2>${t("confirmedPreaching")}</h2>${next.length ? html`<ul class="list">${next.map((r) => item(r, false))}</ul>` : empty(t("noConfirmed"))}</section>
@@ -25,7 +30,9 @@ export async function render(view) {
     ${notes.length ? html`<section class="card glass stack"><h2>${t("noticesWord")}</h2><ul class="list">${notes.slice(0, 10).map((n) => html`<li><span class="who"><strong>${n.title}</strong><small>${n.body || ""}</small></span>${n.read_at ? "" : html`<span class="badge warn">${t("newWord")}</span>`}</li>`)}</ul></section>` : ""}`);
   if (notes.some((n) => !n.read_at)) api.myNoticesRead().catch(() => {});
   const again = () => render(view);
-  $$("[data-yes]", view).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; try { await api.preachingAnswer(b.closest("li").dataset.id, true, null); toast(t("thanksConfirmed")); again(); } catch (x) { b.disabled = false; toast(friendlyError(x, t), "error"); } }));
+  $$("[data-yes]", view).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; const id = b.closest("li").dataset.id;
+    try { await api.preachingAnswer(id, true, null); toast(t("thanksConfirmed")); addToCalendar("preaching", id, calEvent(rows.find((r) => r.id === id)), { auto: true }); again(); } catch (x) { b.disabled = false; toast(friendlyError(x, t), "error"); } }));
+  $$("[data-cal]", view).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; const id = b.closest("li").dataset.id; await addToCalendar("preaching", id, calEvent(rows.find((r) => r.id === id))); b.disabled = false; }));
   $$("[data-no]", view).forEach((b) => b.addEventListener("click", () => {
     const d = modal(t("decline"), html`<form id="nf" class="stack" novalidate>${field(t("declineWhy") + " *", html`<input name="why" required minlength="3" maxlength="300">`)}
       <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button type="submit" class="danger">${t("decline")}</button></div></form>`);

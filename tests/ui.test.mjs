@@ -144,8 +144,9 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 // 5 Secretario de zona
 { const { page, errors } = await open("role=zone"); await page.waitForSelector("#church-pick");
   check("zone gets a church picker", (await page.locator("#church-pick option").count()) === 2);
-  await page.click('.side [data-group="obreros"]'); await page.waitForSelector("table");
-  check("Encargados view lists the zone's churches", (await page.locator("tbody tr").count()) === 2 && (await page.textContent("tbody")).includes("Daniel Pérez"));
+  await page.click('.side [data-group="obreros"]'); await page.waitForFunction(() => location.hash.includes("obreros") && document.querySelector("#view table"));
+  await page.waitForFunction(() => document.querySelector("#view tbody") && document.querySelector("#view tbody").textContent.includes("Daniel"), null, { timeout: 8000 }).catch(() => {});
+  check("Encargados view lists the zone's churches", (await page.locator("#view tbody tr").count()) === 2 && (await page.textContent("#view tbody")).includes("Daniel Pérez"));
   await page.locator('[data-church="o-lodi"]').click(); await page.waitForSelector('[data-assign="o-lodi|encargado"]');
   await page.click('[data-assign="o-lodi|encargado"]'); await page.selectOption("dialog select[name=person]", "p-pedro");
   check("zone sees the national-notice note", (await page.textContent("dialog")).includes("nacional"));
@@ -475,6 +476,18 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.waitForFunction(() => /esperando aprobación|waiting for approval/.test(document.querySelector("#view").textContent));
   check("naming a Tesorero asks Finance and shows it waits for approval", (await calls(page, "finance")).length === 1);
   check("finance link: no errors", !errors.length, errors.join(" | ")); }
+
+// 18 calendar reminders: Google Calendar when linked, else an .ics file with reminders a week and three days before
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/reuniones"); await page.waitForSelector("[data-cal]");
+  const dl = page.waitForEvent("download"); await page.locator("[data-cal]").first().click(); const d = await dl;
+  const ics = fs.readFileSync(await d.path(), "utf8");
+  check("meeting: falls back to an .ics file", d.suggestedFilename().endsWith(".ics") && ics.includes("BEGIN:VEVENT") && ics.includes("TRIGGER:-P7D") && ics.includes("TRIGGER:-P3D"));
+  check("repeating meeting keeps its repeat in the file", /RRULE:FREQ=WEEKLY/.test(ics));
+  check("calendar asked first", (await calls(page, "calendar")).some((c) => c.p_kind === "meeting"));
+  await page.goto(page.url().split("#")[0] + "#/mis-predicaciones"); await page.waitForSelector("[data-yes]");
+  await page.click("[data-yes]"); await page.waitForFunction(() => document.querySelector("[data-cal]"));
+  check("accepting a preaching tries the calendar without downloading", (await calls(page, "calendar")).some((c) => c.p_kind === "preaching"));
+  check("calendar: no errors", !errors.length, errors.join(" | ")); }
 
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;
