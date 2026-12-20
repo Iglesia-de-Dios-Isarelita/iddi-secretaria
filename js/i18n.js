@@ -1,5 +1,6 @@
 // Spanish is the primary language; English is the option.
 import { SHARED } from "./i18n-shared.js";
+import { OBREROS } from "./i18n-obreros.js";
 
 const own = {
   es: {
@@ -1396,7 +1397,7 @@ const own = {
   },
 };
 
-const dict = { es: { ...SHARED.es, ...own.es }, en: { ...SHARED.en, ...own.en } };
+const dict = { es: { ...SHARED.es, ...own.es, ...OBREROS.es }, en: { ...SHARED.en, ...own.en, ...OBREROS.en } };
 
 let current = "es";
 try {

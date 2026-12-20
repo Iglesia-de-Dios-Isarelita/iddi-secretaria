@@ -451,3 +451,30 @@ input[type=file]::file-selector-button:hover{background:color-mix(in srgb,var(--
 .ag-row{display:flex;gap:10px;align-items:flex-start}.ag-row textarea{flex:1}
 .pre{white-space:pre-wrap}
 @media print{#print-area .sign-lines{display:flex;justify-content:space-around;margin-top:64px}#print-area .sign-lines span{border-top:1px solid #000;padding-top:6px;min-width:200px;text-align:center}#print-area h2{font-size:13pt;margin:14px 0 6px}}
+/* ---- Obreros: signing, Exaltación steps, QR, tests ---- */
+.sig-dlg{display:grid;gap:12px}
+.sig-pad{position:relative;height:170px;border:1.5px dashed var(--line);border-radius:14px;background:#fff;touch-action:none;overflow:hidden}
+.sig-pad canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.sig-hint{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#8a93a6;font-size:0.8125rem;pointer-events:none}
+.sig-preview{min-height:64px;border-bottom:1.5px solid var(--line);font-size:2.2rem;color:#14215a;padding:4px 6px;overflow:hidden;white-space:nowrap;background:#fff;border-radius:10px 10px 0 0}
+.ex-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ex-step{border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:10px}
+.ex-step[data-state=done]{border-color:color-mix(in srgb,var(--ok, #1a7f4b) 45%,var(--line))}
+.ex-step[data-state=now]{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)}
+.ex-step[data-state=later]{opacity:.62}
+.ex-step h3{margin:0;font-size:1rem;display:flex;gap:10px;align-items:center}
+.ex-num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--blue-soft);color:var(--blue-ink);font-size:0.8125rem;font-weight:700;flex:none}
+.ex-step[data-state=done] .ex-num{background:var(--blue);color:var(--on-blue)}
+.qr-box{display:grid;justify-items:center;gap:10px;background:#fff;border-radius:16px;padding:16px;color:#0f172a}
+.qr-box svg{width:min(260px,70vw);height:auto}
+.qr-full{position:fixed;inset:0;z-index:1000;background:#fff;display:grid;place-items:center;align-content:center;gap:18px;padding:24px;color:#0f172a;text-align:center}
+.qr-full svg{width:min(80vmin,560px);height:auto}
+.q-grade{display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.q-grade input{width:100%}
+.q-edit{display:grid;grid-template-columns:1fr 84px auto;gap:8px;align-items:start}
+.sig-row{display:flex;flex-wrap:wrap;gap:12px}
+.sig-card{border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:grid;gap:2px;min-width:190px}
+.sig-card img{height:46px;width:auto;max-width:180px;object-fit:contain;background:#fff;border-radius:6px}
+.answer{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:6px}.answer:first-child{border-top:0}
+.answer p{margin:0}.answer .q{color:var(--muted);font-size:0.8125rem}
+.steps-line{display:flex;flex-wrap:wrap;gap:6px}

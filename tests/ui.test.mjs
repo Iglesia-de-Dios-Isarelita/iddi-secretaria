@@ -47,7 +47,7 @@ const { page, errors } = await open("role=local");
 await page.waitForSelector(".kpis");
 check("home greets the brother", (await page.textContent(".greet")).includes("hermano Salomón"));
 check("home counts members and vacant positions", (await page.textContent(".kpis")).includes("5") && (await page.textContent(".kpis")).includes("vacantes"));
-check("Secretario local: Inicio, Personas, Cultos, Correspondencia, Informes and Ajustes (no Obreros), with the church logo", (await page.locator(".side .nav > [data-group], .side .nav-sec").count()) === 6 && !(await page.isVisible(".side [data-group=obreros]")) && (await page.locator(".side img[data-logo]").getAttribute("src")).includes("emblem"));
+check("Secretario local: Inicio, Personas, Obreros, Cultos, Correspondencia, Informes and Ajustes, with the church logo", (await page.locator(".side .nav > [data-group], .side .nav-sec").count()) === 7 && (await page.locator(".side img[data-logo]").getAttribute("src")).includes("emblem"));
 await page.click('.side [data-group="personas"]'); await page.waitForSelector("#tbl table");
 check("sub-menu pills under Personas", (await page.locator("#subnav .pill").count()) === 5);
 check("Estructura hidden for a local secretary", !(await page.textContent("#subnav")).includes("estructura"));
@@ -144,7 +144,8 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 // 5 Secretario de zona
 { const { page, errors } = await open("role=zone"); await page.waitForSelector("#church-pick");
   check("zone gets a church picker", (await page.locator("#church-pick option").count()) === 2);
-  await page.click('.side [data-group="obreros"]'); await page.waitForFunction(() => location.hash.includes("obreros") && document.querySelector("#view table"));
+  await page.click('.side [data-group="obreros"]'); await page.waitForFunction(() => location.hash.includes("obreros")); await page.evaluate(() => { location.hash = "#/obreros/encargados"; });
+  await page.waitForFunction(() => location.hash.includes("encargados") && document.querySelector("#view table"));
   await page.waitForFunction(() => document.querySelector("#view tbody") && document.querySelector("#view tbody").textContent.includes("Daniel"), null, { timeout: 8000 }).catch(() => {});
   check("Encargados view lists the zone's churches", (await page.locator("#view tbody tr").count()) === 2 && (await page.textContent("#view tbody")).includes("Daniel Pérez"));
   await page.locator('[data-church="o-lodi"]').click(); await page.waitForSelector('[data-assign="o-lodi|encargado"]');

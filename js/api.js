@@ -225,3 +225,31 @@ export async function financeLink(positionId) {
   await rpc("finance_link_mark", { p_position: positionId, p_status: ["enviado", "ya_tiene"].includes(out.status) ? out.status : "error", p_note: out.note || null });
   return out;
 }
+
+// ---- Obreros (Release 2): register, Exaltación with tests, suspensions, documents, salidas and moves ----
+// Signatures are { method: "drawn" | "typed", typed_name, picture } and are checked again by the database.
+export const obrerosList = (org) => rpc("obreros_list", { p_org: org });
+export const obreroCandidates = (church) => rpc("obrero_candidates", { p_church: church });
+export const obreroSave = (person, rank, since, notes) => rpc("obrero_save", { p_person: person, p_rank: rank, p_since: since || null, p_notes: notes || null });
+export const obreroFile = (person) => rpc("obrero_file", { p_person: person });
+export const promotionsList = (org) => rpc("promotions_list", { p_org: org });
+export const promotionRequest = (person, reason) => rpc("promotion_request", { p_person: person, p_reason: reason || null });
+export const promotionGet = (id) => rpc("promotion_get", { p_id: id });
+export const promotionStep = (id, action, date, notes) => rpc("promotion_step", { p_id: id, p_action: action, p_date: date || null, p_notes: notes || null, p_questions: null });
+export const promotionGrade = (id, exam, scores, notes) => rpc("promotion_grade", { p_id: id, p_exam: exam, p_scores: scores, p_notes: notes || null });
+export const promotionSign = (id, sig) => rpc("promotion_sign", { p_id: id, p_sig: sig });
+export const certificateAttach = (code, file) => rpc("certificate_attach", { p_code: code, p_file: file });
+export const examsList = (org) => rpc("exams_list", { p_org: org });
+export const examSave = (p) => rpc("exam_save", { p });
+export const suspensionsList = (org) => rpc("suspensions_list", { p_org: org });
+export const suspensionPropose = (person, reason, end, letter, audience, sig) => rpc("suspension_propose", { p_person: person, p_reason: reason, p_planned_end: end || null, p_letter: letter || null, p_audience: audience, p_sig: sig });
+export const suspensionDecide = (id, okay, note, sig) => rpc("suspension_decide", { p_id: id, p_ok: okay, p_note: note || null, p_sig: sig || null });
+export const suspensionEnd = (id, note) => rpc("suspension_end", { p_id: id, p_note: note || null });
+export const documentsPending = (org) => rpc("documents_pending", { p_org: org });
+export const documentReview = (file, okay, note) => rpc("document_review", { p_file: file, p_ok: okay, p_note: note || null });
+export const salidasList = (org) => rpc("salidas_list", { p_org: org });
+export const salidaDecide = (id, okay, note, sig) => rpc("salida_decide", { p_id: id, p_ok: okay, p_note: note || null, p_sig: sig || null });
+export const movesList = (org) => rpc("moves_list", { p_org: org });
+export const moveRequest = (person, to, reason) => rpc("move_request", { p_person: person, p_to: to, p_reason: reason || null });
+export const moveDecide = (id, okay, note, sig) => rpc("move_decide", { p_id: id, p_ok: okay, p_note: note || null, p_sig: sig || null });
+export const certificateVerify = (code) => rpc("certificate_verify", { p_code: code });

@@ -1,3 +1,4 @@
+import { OB_ERRORS } from "./i18n-obreros.js";
 import { CURRENCY } from "./config.js";
 import { getLang } from "./i18n.js";
 
@@ -76,6 +77,7 @@ export const safeFileName = (n) => n.normalize("NFKD").replace(/[^\w.\-]+/g, "_"
 /** Maps a database error into text a person can act on. */
 export function friendlyError(err, tr) {
   const m = (err && (err.message || err.error_description)) || "";
+  for (const [needle, key] of OB_ERRORS) if (m.includes(needle)) return tr(key);
   const known = [
     ["This email domain is not approved", "errDomain"],
     ["Your record is not set up yet", "errNoRecord"], ["Enter at least the first Bible citation", "errCitation"], ["Record a service after it happens", "errServiceFuture"],
