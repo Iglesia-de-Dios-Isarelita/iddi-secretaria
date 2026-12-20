@@ -49,7 +49,7 @@ check("home greets the brother", (await page.textContent(".greet")).includes("he
 check("home counts members and vacant positions", (await page.textContent(".kpis")).includes("5") && (await page.textContent(".kpis")).includes("vacantes"));
 check("Secretario local: Inicio, Personas, Cultos, Correspondencia, Informes and Ajustes (no Obreros), with the church logo", (await page.locator(".side .nav > [data-group], .side .nav-sec").count()) === 6 && !(await page.isVisible(".side [data-group=obreros]")) && (await page.locator(".side img[data-logo]").getAttribute("src")).includes("emblem"));
 await page.click('.side [data-group="personas"]'); await page.waitForSelector("#tbl table");
-check("sub-menu pills under Personas", (await page.locator("#subnav .pill").count()) === 4);
+check("sub-menu pills under Personas", (await page.locator("#subnav .pill").count()) === 5);
 check("Estructura hidden for a local secretary", !(await page.textContent("#subnav")).includes("estructura"));
 check("members list shows only Oakland", (await page.locator("#tbl tbody tr").count()) === 5 && !(await page.textContent("#tbl")).includes("Pedro"));
 check("30+ youth flagged to move society", (await page.textContent("#tbl")).includes("Puede pasar"));
@@ -144,8 +144,9 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 // 5 Secretario de zona
 { const { page, errors } = await open("role=zone"); await page.waitForSelector("#church-pick");
   check("zone gets a church picker", (await page.locator("#church-pick option").count()) === 2);
-  await page.click('.side [data-group="obreros"]'); await page.waitForSelector("table");
-  check("Encargados view lists the zone's churches", (await page.locator("tbody tr").count()) === 2 && (await page.textContent("tbody")).includes("Daniel Pérez"));
+  await page.click('.side [data-group="obreros"]'); await page.waitForFunction(() => location.hash.includes("obreros") && document.querySelector("#view table"));
+  await page.waitForFunction(() => document.querySelector("#view tbody") && document.querySelector("#view tbody").textContent.includes("Daniel"), null, { timeout: 8000 }).catch(() => {});
+  check("Encargados view lists the zone's churches", (await page.locator("#view tbody tr").count()) === 2 && (await page.textContent("#view tbody")).includes("Daniel Pérez"));
   await page.locator('[data-church="o-lodi"]').click(); await page.waitForSelector('[data-assign="o-lodi|encargado"]');
   await page.click('[data-assign="o-lodi|encargado"]'); await page.selectOption("dialog select[name=person]", "p-pedro");
   check("zone sees the national-notice note", (await page.textContent("dialog")).includes("nacional"));
@@ -269,6 +270,25 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.click("#new-b"); await page.selectOption("dialog select[name=person_id]", "p-luis"); await page.fill("dialog input[name=place]", "Río"); await page.click("dialog #cf [type=submit]");
   await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   check("baptism recorded", (await calls(page, "ceremony")).some((c) => c.kind === "bautismo" && c.person_id === "p-luis"));
+  // marriages: one spouse a member, the other typed in; the member's page shows it
+  await page.click("#new-m"); await page.waitForSelector("dialog[open] #mf");
+  await page.click("dialog #mf [type=submit]");
+  check("marriage needs both spouses", (await page.textContent("dialog #err")).includes("cónyuges"));
+  await page.selectOption("dialog select[name=s1]", "p-luis"); await page.selectOption("dialog select[name=s2]", "__other");
+  check("'not a member' shows a name box", await page.isVisible("dialog input[name=n2]"));
+  await page.fill("dialog input[name=n2]", "Raquel Soto"); await page.fill("dialog input[name=witness1]", "Ana Morales"); await page.fill("dialog input[name=license_no]", "LIC-77");
+  await page.click("dialog #mf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const mr = (await calls(page, "marriage"))[0];
+  check("marriage saved with a member and a typed name", mr && mr.spouse1_id === "p-luis" && !mr.spouse2_id && mr.spouse2_name === "Raquel Soto" && mr.license_no === "LIC-77" && mr.church_id === "o-oak");
+  await page.waitForSelector("tr[data-id]");
+  check("marriage listed with both spouses and counted", (await page.textContent("#view table")).includes("Raquel Soto") && (await page.textContent(".kpis")).includes("Matrimonios"));
+  await page.goto(base + "/?role=local#/personas/miembros/p-luis"); await page.waitForSelector(".person-head");
+  check("member page shows the marriage", (await page.textContent("#view")).includes("con Raquel Soto"));
+  await page.goto(base + "/?role=local#/cultos/ceremonias"); await page.waitForSelector("tr[data-id]");
+  await page.locator("tr[data-id]", { hasText: "Raquel" }).click(); await page.waitForSelector("dialog[open] #rm"); await page.click("dialog #rm");
+  await page.waitForSelector("dialog[open] #rf"); await page.fill("dialog input[name=reason]", "Registrado por error"); await page.click("dialog #rf [type=submit]");
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("marriage removed with a reason", (await calls(page, "marriage_remove")).some((c) => c.p_reason === "Registrado por error"));
   await page.goto(base + "/?role=local#/cultos/pedir-obrero"); await page.waitForSelector(".soon");
   check("Pedir a Obrero waits for the Obreros app", (await page.textContent(".soon")).includes("Obreros"));
   check("release 3 run: no errors", !errors.length, errors.join(" | ")); }
@@ -381,7 +401,7 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   check("follow-up moved to Contactado with a note", (await calls(page, "followup")).some((c) => c.p_status === "contactado" && c.p_note === "Lo llamé"));
   await page.goto(base + "/?practica=1&role=local#/cultos/calendario"); await page.waitForSelector("#new");
-  await page.click("#new"); const d = new Date(); d.setDate(d.getDate() + 7); const iso = d.toISOString().slice(0, 10);
+  await page.click("#new"); const iso = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 7); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
   await page.fill("dialog input[name=date]", iso); await page.dispatchEvent("dialog input[name=date]", "change"); await page.waitForFunction(() => document.querySelector("dialog select[name=preacher]").options.length > 1);
   check("a preacher already booked that day cannot be chosen", await page.evaluate(() => [...document.querySelector("dialog select[name=preacher]").options].some((o) => o.disabled && o.textContent.includes("ya predica"))));
   await page.selectOption("dialog select[name=preacher]", "p-dan"); await page.click("dialog #af [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
@@ -417,6 +437,95 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.waitForTimeout(800);
   check("leaving practice ends it", !(await page.locator(".practice-bar").count()) && !(await page.evaluate(() => sessionStorage.getItem("iddi.sec.practice"))));
   check("practice: no errors", !errors.length, errors.join(" | ")); }
+
+// 16 zone Inicio and member transfers
+{ const { page, errors } = await open("practica=1&role=zone", "#/inicio"); await page.waitForSelector("tr[data-go]");
+  check("zone Inicio: one row per church of the zone", (await page.locator("tr[data-go]").count()) === 5 && (await page.textContent("#page-title")).includes("Zona Suroeste"));
+  check("zone Inicio: churches without services are flagged", (await page.locator(".badge.warn").count()) >= 1 && (await page.textContent("#view")).includes("Sin cultos registrados"));
+  check("zone Inicio: circular acknowledgement progress", (await page.textContent("#view")).includes("de 5 iglesias acusaron"));
+  await page.locator("tr[data-go]", { hasText: "Lodi" }).click(); await page.waitForFunction(() => document.getElementById("page-title").textContent.includes("Lodi"));
+  await page.waitForSelector("[data-mode=region]", { timeout: 8000 }).catch(() => {});
+  check("a church in the summary opens its own Inicio", await page.isVisible("[data-mode=region]") && await page.isVisible(".kpis"));
+  await page.click("[data-mode=region]"); await page.waitForSelector("tr[data-go]");
+  check("back to the zone summary", (await page.locator("tr[data-go]").count()) === 5);
+  check("zone Inicio: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=local", "#/inicio"); await page.waitForSelector(".kpis");
+  check("local secretary keeps the church Inicio (no zone summary)", !(await page.locator("[data-mode]").count()));
+  await page.goto(page.url().split("#")[0] + "#/personas/traslados"); await page.waitForSelector("[data-yes]");
+  check("Traslados: incoming member from Lodi", (await page.textContent("#view")).includes("Pedro Gil") && (await page.textContent("#view")).includes("Desde Lodi"));
+  await page.click("[data-yes]"); await page.waitForSelector("dialog[open] #af"); await page.click("dialog #af [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("transfer accepted", (await calls(page, "transfer_decide")).some((c) => c.p_accept === true));
+  await page.waitForSelector("tbody tr"); check("accepted transfer moves to the history", (await page.textContent("#view table")).includes("Aceptado"));
+  await page.click("#new"); await page.waitForSelector("dialog[open] #tf");
+  await page.selectOption("dialog select[name=person]", "p-luis"); await page.selectOption("dialog select[name=to]", "o-lodi"); await page.fill("dialog textarea[name=note]", "Se casó y se mudó");
+  await page.click("dialog #tf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("transfer requested to Lodi", (await calls(page, "transfer")).some((c) => c.p_person === "p-luis" && c.p_to === "o-lodi"));
+  await page.waitForSelector("[data-cancel]");
+  check("sent transfer waits and can be cancelled", (await page.textContent("#view")).includes("Hacia Lodi"));
+  await page.click("[data-cancel]"); await page.fill("dialog input[name=reason]", "Se quedó"); await page.click("dialog #rf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("transfer cancelled with a reason", (await calls(page, "transfer_cancel")).some((c) => c.p_reason === "Se quedó"));
+  await page.goto(page.url().split("#")[0] + "#/personas/miembros/p-marta"); await page.waitForSelector("#move");
+  check("member page offers a transfer", true);
+  check("transfers: no errors", !errors.length, errors.join(" | ")); }
+
+// 17 naming a Tesorero asks Finance for his access
+{ const { page, errors } = await open("role=enc", "#/personas/directiva"); await page.waitForSelector("[data-assign]");
+  check("board explains the Finance link before a Tesorero is named", /se pide su acceso a Finanzas|asks Finance for his access/.test(await page.textContent("#view")));
+  await page.click('[data-assign$="|tesorero"]'); await page.waitForSelector("dialog[open] #af");
+  await page.selectOption("dialog select[name=person]", "p-marta"); await page.fill("dialog input[name=email]", "tesorero@iddioakland.org"); await page.click("dialog #af [type=submit]");
+  await page.waitForFunction(() => /esperando aprobación|waiting for approval/.test(document.querySelector("#view").textContent));
+  check("naming a Tesorero asks Finance and shows it waits for approval", (await calls(page, "finance")).length === 1);
+  check("finance link: no errors", !errors.length, errors.join(" | ")); }
+
+// 18 calendar reminders: Google Calendar when linked, else an .ics file with reminders a week and three days before
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/reuniones"); await page.waitForSelector("[data-cal]");
+  const dl = page.waitForEvent("download"); await page.locator("[data-cal]").first().click(); const d = await dl;
+  const ics = fs.readFileSync(await d.path(), "utf8");
+  check("meeting: falls back to an .ics file", d.suggestedFilename().endsWith(".ics") && ics.includes("BEGIN:VEVENT") && ics.includes("TRIGGER:-P7D") && ics.includes("TRIGGER:-P3D"));
+  check("repeating meeting keeps its repeat in the file", /RRULE:FREQ=WEEKLY/.test(ics));
+  check("calendar asked first", (await calls(page, "calendar")).some((c) => c.p_kind === "meeting"));
+  await page.goto(page.url().split("#")[0] + "#/mis-predicaciones"); await page.waitForSelector("[data-yes]");
+  await page.click("[data-yes]"); await page.waitForFunction(() => document.querySelector("[data-cal]"));
+  check("accepting a preaching tries the calendar without downloading", (await calls(page, "calendar")).some((c) => c.p_kind === "preaching"));
+  check("calendar: no errors", !errors.length, errors.join(" | ")); }
+
+// 19 sermon library, also for a preacher without a position
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/predicaciones"); await page.waitForSelector(".sermon");
+  check("sermon library lists sermons from every church", (await page.textContent("#view")).includes("Lodi") && (await page.textContent("#view")).includes("Oakland"));
+  await page.fill("#sf input[name=q]", "Daniel 9"); await page.click("#sf [type=submit]"); await page.waitForFunction(() => document.querySelectorAll(".sermon").length === 1);
+  check("search by Bible citation", (await page.textContent(".sermon")).includes("Las setenta semanas"));
+  await page.fill("#sf input[name=q]", ""); await page.selectOption("#sf select[name=topic]", "parabolas"); await page.waitForFunction(() => [...document.querySelectorAll(".sermon .chip")].every((c) => c.textContent.includes("Parábolas")) && document.querySelectorAll(".sermon").length >= 2);
+  check("filter by topic", true);
+  check("library does not show attendance", !(await page.textContent("#view")).includes("Asistencia"));
+  check("sermon library: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=preacher", ""); await page.waitForSelector(".solo-tabs");
+  check("preacher without a position: Mis predicaciones and the library", (await page.locator(".solo-tabs .pill").count()) === 2);
+  await page.click('[data-solo="lib"]'); await page.waitForSelector(".sermon");
+  check("preacher opens the sermon library", (await page.locator(".sermon").count()) > 0 && !(await page.locator(".side").count()));
+  await page.click('[data-solo="mine"]'); await page.waitForFunction(() => document.querySelector("#view h2") && !document.querySelector(".sermon"));
+  check("and back to Mis predicaciones", true);
+  check("preacher page: no errors", !errors.length, errors.join(" | ")); }
+
+// 20 minutes and agreements
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/actas"); await page.waitForSelector(".minute");
+  check("board minutes listed and marked private", (await page.textContent("#view")).includes("Junta de directiva") && (await page.textContent("#view")).includes("privadas"));
+  await page.click(".minute summary"); await page.waitForSelector(".minute details[open] .minute-body");
+  check("minutes open with their agreements", (await page.textContent(".minute-body")).includes("-001"));
+  await page.click("#new"); await page.waitForSelector("dialog[open] #mnf");
+  await page.fill("dialog textarea[name=body]", "Se habló de la limpieza del templo."); await page.click("dialog #add-ag"); await page.fill("dialog .ag-row:last-child textarea", "Hacer limpieza general el primer domingo.");
+  await page.click("dialog #mnf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const mn = (await calls(page, "minute"))[0];
+  check("new minutes saved with one new agreement", mn && mn.organization_id === "o-oak" && mn.agreements.length === 1 && !mn.agreements[0].id);
+  await page.click('[data-tab="acuerdos"]'); await page.waitForSelector("tr[data-ag]");
+  check("agreements in force are listed with numbers", (await page.locator("tr[data-ag]").count()) === 2 && /AL-\d{4}-003/.test(await page.textContent("#view table")));
+  await page.locator("tr[data-ag]").first().locator("[data-done]").click(); await page.waitForFunction(() => document.querySelectorAll("tr[data-ag]").length === 1);
+  check("agreement marked fulfilled", (await calls(page, "agreement")).some((c) => c.p_status === "cumplido"));
+  await page.locator("tr[data-ag] [data-repeal]").click(); await page.fill("dialog input[name=reason]", "Ya no aplica"); await page.click("dialog #rf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("agreement repealed with a reason", (await calls(page, "agreement")).some((c) => c.p_status === "derogado" && c.p_note === "Ya no aplica"));
+  check("minutes: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=society", "#/cultos/actas"); await page.waitForSelector("#view .card");
+  check("society secretary keeps her society's minutes only", !(await page.locator("#place").count()) && (await page.textContent("#view")).includes("Juvenil") && !(await page.textContent("#view")).includes("privadas"));
+  check("society minutes: no errors", !errors.length, errors.join(" | ")); }
 
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;

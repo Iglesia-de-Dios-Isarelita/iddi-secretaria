@@ -6,6 +6,7 @@ import { field, options, empty, modal, toast } from "../ui.js";
 import * as api from "../api.js";
 import { today, addDays, fmtDay, fmtTime } from "../dates.js";
 import { exportButtons, wireExport } from "../lists.js";
+import { addToCalendar } from "../calendar.js";
 
 const KINDS = ["reunion", "directiva", "sociedad", "zona", "nacional", "otra"];
 const REPEATS = ["none", "weekly", "biweekly", "monthly"];
@@ -36,7 +37,7 @@ export async function render(view, app) {
     <span class="mt-date"><strong>${fmtDay(r.occurrence, { day: "numeric" })}</strong><small>${fmtDay(r.occurrence, { month: "short" })}</small></span>
     <span class="who grow"><strong>${r.title}</strong><small>${[fmtDay(r.occurrence, { weekday: "long" }), fmtTime(r.start_time), r.place, r.org_name, r.repeat !== "none" ? t("rep_" + r.repeat) : ""].filter(Boolean).join(" · ")}</small></span>
     ${r.occurrence <= today() ? html`<span class="row">${r.present || r.visitors ? html`<span class="badge ok">${t("presentN", { n: r.present + r.visitors })}</span>` : ""}${r.can_edit ? html`<button type="button" class="soft" data-att>${r.present ? t("editAttendance") : t("takeAttendance")}</button>` : ""}</span>`
-      : r.can_edit ? html`<button type="button" class="ghost" data-edit>${t("edit")}</button>` : ""}</li>`;
+      : html`<span class="row"><button type="button" class="ghost" data-cal aria-label="${t("addCalendar")} · ${r.title}">📅 <span class="hide-sm">${t("addCalendar")}</span></button>${r.can_edit ? html`<button type="button" class="ghost" data-edit>${t("edit")}</button>` : ""}</span>`}</li>`;
   setHTML(view, html`
     <section class="card glass stack">
       <div class="row between"><p class="muted" style="margin:0">${t("meetingsHelp")}</p><span class="row">${exportButtons()}${canNew ? html`<button type="button" class="primary" id="new">+ ${t("newMeeting")}</button>` : ""}</span></div>
@@ -45,6 +46,8 @@ export async function render(view, app) {
     </section>`);
   const nb = $("#new", view); if (nb) nb.addEventListener("click", () => meetingForm(app, list.filter((o) => canHold(app, o)), null, () => render(view, app)));
   $$("[data-att]", view).forEach((b) => b.addEventListener("click", () => { const li = b.closest("li"); attendance(app, rows.find((r) => r.meeting_id === li.dataset.m && r.occurrence === li.dataset.d), () => render(view, app)); }));
+  $$("[data-cal]", view).forEach((b) => b.addEventListener("click", async () => { const li = b.closest("li"), r = rows.find((x) => x.meeting_id === li.dataset.m && x.occurrence === li.dataset.d);
+    b.disabled = true; await addToCalendar("meeting", r.meeting_id, { title: `${r.title} · ${r.org_name}`, date: r.occurrence, time: r.start_time, place: r.place, notes: r.notes || "", repeat: r.repeat, until: r.until || null }); b.disabled = false; }));
   $$("[data-more]", view).forEach((b) => b.addEventListener("click", () => { showAll[b.dataset.more] = true; render(view, app); }));
   $$("[data-edit]", view).forEach((b) => b.addEventListener("click", () => { const li = b.closest("li"); meetingForm(app, list.filter((o) => canHold(app, o)), rows.find((r) => r.meeting_id === li.dataset.m), () => render(view, app)); }));
   wireExport(view, () => ({ title: t("sMeetings"), subtitle: app.orgName(base), columns: [t("date"), t("time"), t("meetingName"), t("hWhere"), t("place"), t("present")],

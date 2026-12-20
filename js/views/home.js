@@ -1,9 +1,12 @@
 // Inicio: what needs attention for the chosen church — pending positions and alerts, this week, notices and
-// the latest changes. A society secretary sees her society instead.
+// the latest changes. A society secretary sees her society instead; a zone, country or international officer
+// first sees every church under them at a glance, and can switch to the chosen church's Inicio.
 import { t, getLang } from "../i18n.js";
 const locale = () => (getLang() === "es" ? "es-US" : "en-US");
-import { html, raw, setHTML, fmtDateTime } from "../util.js";
-import { empty } from "../ui.js";
+import { html, raw, setHTML, fmtDateTime, $, $$ } from "../util.js";
+import { empty, options } from "../ui.js";
+import { reportPlaces } from "./reports.js";
+import { exportButtons, wireExport } from "../lists.js";
 import * as api from "../api.js";
 import { historyList } from "./history.js";
 import { fmtDay, fmtTime, today, addDays } from "../dates.js";
@@ -35,8 +38,77 @@ async function societyHome(view, app) {
     </section>`);
 }
 
+// ---------- zone, country and international ----------
+const MODE_KEY = "iddi.sec.homeMode", REGION_KEY = "iddi.sec.homeRegion";
+const store = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { return null; } return v; };
+const regionsOf = (app) => reportPlaces(app).filter((o) => o.kind !== "church");
+const modeBar = (app, mode, regionName) => html`<nav class="pills home-mode" aria-label="${t("homeViews")}">
+  <a class="pill" href="#/inicio" data-mode="region" aria-current="${mode === "region" ? "page" : "false"}">${t("homeRegion", { name: regionName })}</a>
+  <a class="pill" href="#/inicio" data-mode="church" aria-current="${mode === "church" ? "page" : "false"}">${app.churchId ? app.churchLabel(app.churchId) : t("homeChurch")}</a></nav>`;
+const wireMode = (view, app) => $$("[data-mode]", view).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); store(MODE_KEY, a.dataset.mode); render(view, app); }));
+const daysSince = (d) => (d ? Math.floor((Date.parse(today() + "T12:00:00") - Date.parse(d + "T12:00:00")) / 864e5) : null);
+
+async function regionHome(view, app, regions) {
+  const at = location.hash;
+  let region = store(REGION_KEY); if (!regions.some((o) => o.id === region)) region = regions[0].id;
+  const sum = await api.regionSummary(region);
+  if (location.hash !== at) return;
+  const ch = sum.churches || [], regionName = app.orgName(region);
+  const lateChurches = ch.filter((c) => c.last_service == null || daysSince(c.last_service) > 14);
+  const circ = ch.filter((c) => c.circ_pending > 0), vac = ch.filter((c) => c.vacant.some((v) => v === "encargado" || v === "secretario"));
+  const fu = ch.filter((c) => c.fu_overdue > 0), tr = ch.filter((c) => c.transfers_in > 0);
+  const needs = new Set([...lateChurches, ...circ, ...vac, ...fu, ...tr].map((c) => c.id)).size;
+  const title = document.getElementById("page-title"); if (title) title.textContent = t("gHome") + " · " + app.orgName(region);
+  const members = ch.reduce((a, c) => a + c.members, 0);
+  const withAtt = ch.filter((c) => c.avg_att != null), att = withAtt.reduce((a, c) => a + Number(c.avg_att), 0);
+  const prevAtt = withAtt.filter((c) => c.avg_prev != null), attPrev = prevAtt.reduce((a, c) => a + Number(c.avg_prev), 0);
+  const attDiff = prevAtt.length === withAtt.length && attPrev ? Math.round(((att - attPrev) / attPrev) * 100) : null;
+  const vacName = (c) => c.vacant.map((v) => t("pos_" + v)).join(", ");
+  const trend = (c) => c.avg_att == null || c.avg_prev == null || Number(c.avg_prev) === 0 ? "" : Number(c.avg_att) > Number(c.avg_prev) ? " ▲" : Number(c.avg_att) < Number(c.avg_prev) ? " ▼" : "";
+  // one line per church that needs something, naming everything it needs
+  const issues = (c) => [lateChurches.includes(c) ? (c.last_service ? t("noServiceSince", { d: fmtDay(c.last_service, { day: "numeric", month: "long" }) }) : t("noServiceEver")) : "",
+    vac.includes(c) ? t("vacantList", { list: vacName(c) }) : "", c.circ_pending ? t("circPendingN", { n: c.circ_pending }) : "",
+    c.fu_overdue ? t("fuOverdueN", { n: c.fu_overdue }) : "", c.transfers_in ? t("transfersInN", { n: c.transfers_in }) : ""].filter(Boolean);
+  const needList = ch.filter((c) => issues(c).length);
+  setHTML(view, html`
+    ${modeBar(app, "region", regionName)}
+    ${regions.length > 1 ? html`<label class="inline-field"><span>${t("placeWord")}</span><select id="region">${options(regions.map((o) => [o.id, o.name]), region)}</select></label>` : ""}
+    <section class="grid kpis">
+      <div class="kpi glass"><span>${t("churchesWord")}</span><strong>${ch.length}</strong><small>${regionName}</small></div>
+      <div class="kpi glass"><span>${t("membersWord")}</span><strong>${members}</strong><small>${t("activeWord")}</small></div>
+      <a class="kpi glass" href="#/informes/tendencias"><span>${t("attendanceKpi")}</span><strong>${withAtt.length ? att : "—"}</strong><small>${t("avgLast60")}${attDiff != null ? ` · ${attDiff >= 0 ? "▲" : "▼"} ${Math.abs(attDiff)}%` : ""}</small></a>
+      <div class="kpi glass"><span>${t("needsAttention")}</span><strong>${needs}</strong><small>${t("churchesWordLower")}</small></div>
+    </section>
+    <section class="two">
+      <div class="card glass"><h2>${t("needsAttention")}${needs ? html` <span class="badge">${needs}</span>` : ""}</h2>
+        ${needList.length ? html`<ul class="list">${needList.map((c) => html`<li><span class="who"><strong>${c.name}</strong><small>${issues(c).join(" · ")}</small></span>
+          <button type="button" class="btn soft" data-go="${c.id}" aria-label="${t("openWord")} · ${c.name}">${t("openWord")}</button></li>`)}</ul>` : empty(t("allGood"))}</div>
+      <div class="card glass"><h2>${t("circularsSent")}</h2>
+        ${sum.circulars.length ? html`<ul class="list">${sum.circulars.map((c) => html`<li><span class="who"><strong>${c.number} · ${c.title}</strong><small>${t("ackedOf", { a: c.acked, t: c.total })}</small>
+          <span class="meter" aria-hidden="true"><span style="width:${c.total ? Math.round((c.acked / c.total) * 100) : 0}%"></span></span></span><a class="btn ghost" href="#/correspondencia/circulares">${t("see")}</a></li>`)}</ul>` : empty(t("noCircularsSent"))}
+        ${sum.orders.length ? html`<h3 class="sub-h">${t("ordersToShip")} <span class="badge">${sum.orders.length}</span></h3><ul class="list">${sum.orders.slice(0, 5).map((o) => html`<li><span class="who"><strong>${o.number} · ${o.church}</strong><small>${t("ost_" + o.status)} · ${fmtDay(o.created_at.slice(0, 10), { day: "numeric", month: "short" })}</small></span><a class="btn ghost" href="#/correspondencia/literatura">${t("see")}</a></li>`)}</ul>` : ""}</div>
+    </section>
+    <section class="card glass stack"><div class="row between"><h2>${t("churchesWord")}</h2>${exportButtons()}</div>
+      ${ch.length ? html`<div class="table-wrap"><table><thead><tr><th>${t("church")}</th><th class="num">${t("membersWord")}</th><th>${t("lastService")}</th><th class="num">${t("services30")}</th><th class="num">${t("avgAttShort")}</th><th class="num">${t("circNoAck")}</th><th>${t("vacantWord")}</th></tr></thead>
+        <tbody>${ch.map((c) => html`<tr class="click" tabindex="0" data-go="${c.id}"><td><strong>${c.name}</strong>${c.parent ? html`<br><small class="muted">${c.parent}</small>` : ""}</td><td class="num">${c.members}</td>
+          <td>${c.last_service ? fmtDay(c.last_service, { day: "numeric", month: "short" }) : "—"}${lateChurches.includes(c) ? html` <span class="badge warn">${t("lateWord")}</span>` : ""}</td><td class="num">${c.services_30}</td>
+          <td class="num">${c.avg_att ?? "—"}${trend(c)}</td><td class="num">${c.circ_pending || "—"}</td><td>${c.vacant.length ? vacName(c) : "—"}</td></tr>`)}</tbody></table></div>` : empty(t("noChurchesHere"))}
+    </section>`);
+  wireMode(view, app);
+  const sel = $("#region", view); if (sel) sel.addEventListener("change", () => { store(REGION_KEY, sel.value); render(view, app); });
+  const go = (id) => { store(MODE_KEY, "church"); app.setChurch(id); };
+  $$("[data-go]", view).forEach((el) => { el.addEventListener("click", () => go(el.dataset.go)); if (el.tagName === "TR") el.addEventListener("keydown", (e) => { if (e.key === "Enter") go(el.dataset.go); }); });
+  wireExport(view, () => ({ title: t("churchesWord") + " · " + regionName, subtitle: fmtDay(today(), { day: "numeric", month: "long", year: "numeric" }),
+    columns: [t("church"), t("membersWord"), t("lastService"), t("services30"), t("avgAttShort"), t("circNoAck"), t("vacantWord")],
+    rows: ch.map((c) => [c.name, c.members, c.last_service || "", c.services_30, c.avg_att ?? "", c.circ_pending, vacName(c)]) }));
+}
+
 export async function render(view, app) {
   const churchId = app.churchId;
+  const regions = app.roles().societyOnly ? [] : regionsOf(app);
+  if (regions.length && (store(MODE_KEY) !== "church" || !churchId)) {
+    try { return await regionHome(view, app, regions); } catch (e) { if (!churchId) throw e; } // summary not available: show the church's Inicio
+  }
   if (!churchId || app.roles().societyOnly) return societyHome(view, app);
   const canEdit = app.canEdit(churchId);
   const [people, held, sugg, notes, sum, week, days, fsum, recent] = await Promise.all([api.people(churchId), api.directory(null, churchId), api.suggestions(), api.notifications(), api.homeSummary(churchId), api.weekActivity(churchId).catch(() => null),
@@ -61,6 +133,7 @@ export async function render(view, app) {
   const todo = vacant.length + mySugg.length + missing.length + circ.length + noRoll.length + (fOverdue && app.leadsChurch(churchId) ? 1 : 0);
   const dot = document.getElementById("bell-dot"); if (dot) dot.hidden = !notes.length;
   setHTML(view, html`
+    ${regions.length ? modeBar(app, "church", app.orgName(regions.find((o) => o.id === store(REGION_KEY)) ? store(REGION_KEY) : regions[0].id)) : ""}
     <section class="grid kpis">
       <a class="kpi glass" href="#/personas/miembros"><span>${t("membersWord")}</span><strong>${active.length}</strong><small>${sum.new_members ? t("newThisMonth", { n: sum.new_members }) : t("activeWord")}</small></a>
       <a class="kpi glass" href="#/informes/tendencias"><span>${t("attendanceKpi")}</span><strong>${lastN || "—"}</strong><small>${last ? fmtDay(last.day, { day: "numeric", month: "short" }) + (diff != null ? ` · ${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}% ${t("vsAverage")}` : "") : t("noRollsYet")}</small>${days.length > 1 ? spark(days.map((d) => d.counted || d.in_rolls + d.visitors)) : ""}</a>
@@ -91,4 +164,5 @@ export async function render(view, app) {
         ${historyList(sum.recent || [])}
         <a class="btn ghost" href="#/informes/historial">${t("seeHistory")}</a></div>
     </section>`);
+  if (regions.length) wireMode(view, app);
 }

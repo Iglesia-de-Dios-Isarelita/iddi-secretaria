@@ -7,7 +7,7 @@ import * as api from "../api.js";
 export async function render(view, app) {
   const churchId = app.churchId;
   if (!churchId) return setHTML(view, empty(t("chooseChurchFirst")));
-  const [held, people] = await Promise.all([api.directory(null, churchId), api.people(churchId)]);
+  const [held, people, fin] = await Promise.all([api.directory(null, churchId), api.people(churchId), api.financeLinks(churchId).catch(() => [])]);
   const canBoard = app.canAppointBoard(), canTop = app.leadsAbove();
   const slot = (org, title) => held.find((h) => h.organization_id === org && h.title === title);
   const row = (org, title, can, note) => {
@@ -15,6 +15,7 @@ export async function render(view, app) {
     return html`<li><span class="who"><strong>${t("pos_" + title)}</strong><small>${h ? h.person_name + (h.contact_email ? " · " + h.contact_email : "") : t("vacant")}${note ? " · " + note : ""}</small></span>
       <span class="row">${h ? html`<span class="badge ok">${t("filled")}</span>` : html`<span class="badge warn">${t("vacant")}</span>`}
       ${can ? html`<button type="button" class="soft" data-assign="${org}|${title}">${h ? t("change") : t("assign")}</button>` : ""}
+      ${can && h && title === "tesorero" && !["enviado", "ya_tiene"].includes((fin.find((f) => f.position_id === h.position_id) || {}).finance_status) ? html`<button type="button" class="ghost" data-fin="${h.position_id}">${t("finAsk")}</button>` : ""}
       ${can && h ? html`<button type="button" class="ghost" data-end="${h.position_id}">${t("endPosition")}</button>` : ""}</span></li>`;
   };
   const others = held.filter((h) => h.organization_id === churchId && h.title === "otro");
@@ -26,7 +27,7 @@ export async function render(view, app) {
         ${row(churchId, "encargado", canTop, canTop ? "" : t("namedByZone"))}
         ${row(churchId, "suplente", canTop, canTop ? "" : t("namedByZone"))}
         ${row(churchId, "secretario", canBoard)}
-        ${row(churchId, "tesorero", canBoard, t("financeLater"))}
+        ${row(churchId, "tesorero", canBoard, financeNote(slot(churchId, "tesorero"), fin))}
         ${others.map((h) => html`<li><span class="who"><strong>${h.custom_title}</strong><small>${h.person_name}</small></span>${canBoard ? html`<button type="button" class="ghost" data-end="${h.position_id}">${t("endPosition")}</button>` : ""}</li>`)}
       </ul>
       ${canBoard ? html`<div class="row end"><button type="button" class="soft" data-assign="${churchId}|otro">+ ${t("otherPosition")}</button></div>` : ""}
@@ -39,6 +40,21 @@ export async function render(view, app) {
     assign(app, org, title, people);
   }));
   $$("[data-end]", view).forEach((b) => b.addEventListener("click", () => endPos(app, b.dataset.end)));
+  $$("[data-fin]", view).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; await askFinance(b.dataset.fin); app.rerender(); }));
+}
+
+// What Finance answered for this church's Tesorero (Finance's administrator has the final say).
+function financeNote(h, fin) {
+  if (!h) return t("finWhenNamed");
+  const f = fin.find((x) => x.position_id === h.position_id) || {};
+  if (f.finance_status === "enviado") return t("finWaiting");
+  if (f.finance_status === "ya_tiene") return t("finHas");
+  if (f.finance_status === "error") return t("finError", { note: f.finance_note || "" });
+  return t("finNotAsked");
+}
+async function askFinance(positionId) {
+  const out = await api.financeLink(positionId).catch((x) => ({ status: "error", note: friendlyError(x, t) }));
+  toast(out.status === "error" ? t("finError", { note: out.note || "" }) : out.status === "ya_tiene" ? t("finHas") : t("finSent"), out.status === "error" ? "error" : "ok");
 }
 
 export function assign(app, org, title, people) {
@@ -57,8 +73,11 @@ export function assign(app, org, title, people) {
     e.preventDefault(); if (!fm.reportValidity()) return;
     const btn = $("[type=submit]", fm); btn.disabled = true;
     try {
-      await api.positionAssign({ person_id: fm.person.value, organization_id: org, title, custom_title: fm.custom ? fm.custom.value.trim() : null, contact_email: fm.email.value.trim(), is_public: fm.pub.checked });
-      m.close(); toast(t("saved")); app.rerender();
+      const pid = await api.positionAssign({ person_id: fm.person.value, organization_id: org, title, custom_title: fm.custom ? fm.custom.value.trim() : null, contact_email: fm.email.value.trim(), is_public: fm.pub.checked });
+      m.close(); toast(t("saved"));
+      // a church Tesorero: ask Finance for his access right away (Finance approves it there)
+      if (title === "tesorero" && pid && (app.byId.get(org) || {}).kind === "church") await askFinance(pid);
+      app.rerender();
     } catch (x) { btn.disabled = false; const err = $("#err", m.el); err.textContent = friendlyError(x, t); err.hidden = false; }
   });
 }

@@ -96,6 +96,10 @@ export function friendlyError(err, tr) {
     ["Enter first and last name", "errNames"],
     ["Enter a valid email", "errValidEmail"],
     ["must give consent", "errConsent"],
+    ["Record it after it happens", "errAfterHappens"], ["Enter both spouses", "errSpouses"], ["Choose two different people", "errTwoPeople"], ["Choose the date", "errChooseDate"],
+    ["Only active members can be transferred", "errOnlyActive"], ["Choose the church that receives the member", "errChooseDest"], ["already has a transfer waiting", "errTransferOpen"],
+    ["agreements already fulfilled or repealed", "errMinuteAgreements"],
+    ["Say why", "errReason"],
     ["Not allowed", "errNotAllowed"],
   ];
   for (const [needle, key] of known) if (m.includes(needle)) return tr(key);

@@ -138,6 +138,11 @@ export const meetingAttendanceSet = (id, occ, present, visitors, notes) => rpc("
 export const meetingNotesGet = (id, occ) => rpc("meeting_notes_get", { p_id: id, p_occurrence: occ });
 export const ceremonySave = (p) => rpc("ceremony_save", { p });
 export const ceremoniesList = (org, year) => rpc("ceremonies_list", { p_org: org, p_year: year || null });
+export const marriageSave = (p) => rpc("marriage_save", { p });
+export const marriageRemove = (id, reason) => rpc("marriage_remove", { p_id: id, p_reason: reason });
+export const marriagesList = (org, year) => rpc("marriages_list", { p_org: org, p_year: year || null });
+export const personMarriages = (id) => rpc("person_marriages", { p_person: id });
+export const regionSummary = (org) => rpc("region_summary", { p_org: org });
 export const weekActivity = (church) => rpc("week_activity", { p_church: church });
 
 // ---- Release 4: library, circulars, literature orders ----
@@ -184,3 +189,39 @@ export const unavailableAdd = (from, to, note) => rpc("unavailable_add", { p_fro
 export const unavailableRemove = (id) => rpc("unavailable_remove", { p_id: id });
 export const myNotices = () => rpc("my_notices", {});
 export const myNoticesRead = () => rpc("my_notices_read", {});
+export const transfersList = (org) => rpc("transfers_list", { p_org: org });
+export const transferRequest = (person, to, note) => rpc("transfer_request", { p_person: person, p_to: to, p_note: note || null });
+export const transferCancel = (id, reason) => rpc("transfer_cancel", { p_id: id, p_reason: reason });
+export const transferDecide = (id, accept, note) => rpc("transfer_decide", { p_id: id, p_accept: accept, p_note: note || null });
+export const churchesAll = () => rpc("churches_all", {});
+// ---- calendar: the person's own church Google Calendar ("calendar" Edge Function) ----
+export async function calendarAdd(kind, id, remove = false) {
+  if (PRACTICE || window.__MOCK) return rpc("calendar_practice", { p_kind: kind, p_id: id });
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/calendar`, { method: "POST", headers: { ...(await driveHeaders()), "Content-Type": "application/json" }, body: JSON.stringify({ kind, id, remove }) });
+  const j = await r.json().catch(() => ({}));
+  return r.ok ? j : { status: "error", note: j.error || j.note || "" };
+}
+export const calendarMine = (kind) => rpc("calendar_mine", { p_kind: kind });
+export const minuteSave = (p) => rpc("minute_save", { p });
+export const minuteRemove = (id, reason) => rpc("minute_remove", { p_id: id, p_reason: reason });
+export const minutesList = (org, year) => rpc("minutes_list", { p_org: org, p_year: year || null });
+export const agreementsList = (org, status) => rpc("agreements_list", { p_org: org, p_status: status || null });
+export const agreementStatus = (id, status, note) => rpc("agreement_status", { p_id: id, p_status: status, p_note: note || null });
+export const sermonsSearch = (q, topic, place, offset = 0) => rpc("sermons_search", { p_q: q || null, p_topic: topic || null, p_place: place || null, p_offset: offset });
+// ---- Finance link: a Tesorero named here asks Finance for access; Finance's administrator approves it there ----
+const FINANCE_LINK_FN = "https://kzaqibqbskoucabnaabf.supabase.co/functions/v1/from-secretaria";
+export const financeLinks = (church) => rpc("finance_links", { p_church: church });
+export async function financeLink(positionId) {
+  let out;
+  if (PRACTICE || window.__MOCK) out = await rpc("finance_link_practice", { p_position: positionId });
+  else {
+    try {
+      const s = await auth.session(); if (!s) throw new Error("Not allowed");
+      const r = await fetch(FINANCE_LINK_FN, { method: "POST", headers: { Authorization: `Bearer ${s.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ position_id: positionId }) });
+      const j = await r.json().catch(() => ({}));
+      out = r.ok ? j : { status: "error", note: j.error || j.note || "Finanzas no respondió" };
+    } catch (e) { out = { status: "error", note: "No se pudo conectar con Finanzas" }; }
+  }
+  await rpc("finance_link_mark", { p_position: positionId, p_status: ["enviado", "ya_tiene"].includes(out.status) ? out.status : "error", p_note: out.note || null });
+  return out;
+}
