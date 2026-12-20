@@ -26,18 +26,29 @@ export function wireCredential(me) {
     <p class="muted small">${t("codeHelp")}</p></div>`));
 }
 
-export function preachCard(a, { big = false } = {}) {
+export function preachCard(a, { big = false, cal = null } = {}) {
   return html`<article class="preach${big ? " big" : ""}" data-id="${a.id}">
     <div class="preach-when">${big ? html`<span class="lbl">${t("nextPreaching")}</span>` : ""}<strong>${longDate(a.service_date)}${a.service_time ? " · " + timeLabel(a.service_time) : ""}</strong></div>
     <p class="preach-where">${a.church} · ${svcLabel(a.service_type)}${a.note ? html`<br>${a.note}` : ""}</p>
     ${a.status === "pendiente" ? html`<div class="row"><button type="button" class="primary" data-accept="${a.id}">${t("accept")}</button><button type="button" class="ghost line" data-decline="${a.id}">${t("decline")}</button></div>`
-      : html`<span class="badge ok">${t("accepted")}</span>`}
+      : html`<div class="row"><span class="badge ok">${t("accepted")}</span>${cal && cal.has(a.id) ? html`<span class="badge">${t("inCalendar")}</span>` : html`<button type="button" class="link-btn" data-cal="${a.id}">${t("addCalendar")}</button>`}</div>`}
   </article>`;
+}
+export async function calSet() {
+  try { return new Set((await api.calendarMine()).filter((c) => c.status === "ok").map((c) => c.ref_id)); } catch (e) { return new Set(); }
 }
 export function wirePreach(scope, app, after) {
   $$("[data-accept]", scope).forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;
-    try { await api.preachingAnswer(b.dataset.accept, true); toast(t("acceptedNote")); await app.reload(); after(); } catch (e) { b.disabled = false; toast(friendly(e), "bad"); }
+    try { await api.preachingAnswer(b.dataset.accept, true); } catch (e) { b.disabled = false; return toast(friendly(e), "bad"); }
+    const r = await api.calendarSync(b.dataset.accept).catch(() => ({}));
+    toast(r.status === "ok" ? t("acceptedNote") + " " + t("calAdded") : t("calFailed"), r.status === "ok" ? "" : "bad");
+    await app.reload(); after();
+  }));
+  $$("[data-cal]", scope).forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    const r = await api.calendarSync(b.dataset.cal).catch(() => ({}));
+    if (r.status === "ok") { toast(t("calAdded")); after(); } else { b.disabled = false; toast(t("calFailed"), "bad"); }
   }));
   $$("[data-decline]", scope).forEach((b) => b.addEventListener("click", () => {
     const m = modal(t("declineTitle"), html`<form class="stack" id="dec-form"><p class="muted">${t("declineHelp")}</p>
@@ -54,11 +65,12 @@ export async function render(view, app) {
   await app.reload();
   const me = app.me;
   const next = (me.preaching || [])[0];
+  const cal = await calSet();
   const quick = [["out", "qSalida", "#/solicitudes/salida"], ["move", "qMove", "#/solicitudes/traslado"], ["book", "qLibrary", "#/mas/biblioteca"], ["check", "qCheck", "#/mas"]];
   const unread = (me.notices || []).some((n) => !n.read);
   setHTML(view, html`
     ${credential(me)}
-    <section class="card glass">${next ? preachCard(next, { big: true }) : html`<span class="lbl">${t("nextPreaching")}</span>${empty(t("noPreaching"))}`}</section>
+    <section class="card glass">${next ? preachCard(next, { big: true, cal }) : html`<span class="lbl">${t("nextPreaching")}</span>${empty(t("noPreaching"))}`}</section>
     <section class="tiles">${quick.map(([ic, k, href]) => html`<a class="tile glass" href="${href}"><span class="tile-ic">${raw(svg(ICON[ic], 21))}</span>${t(k)}</a>`)}</section>
     <section class="card glass">
       <div class="row between"><h2>${t("notices")}</h2>${unread ? html`<button type="button" class="link-btn" id="read-all">${t("markRead")}</button>` : ""}</div>

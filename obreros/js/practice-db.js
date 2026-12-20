@@ -63,7 +63,7 @@ const library = [
 
 const ok = (data) => ({ data, error: null });
 const err = (message) => ({ data: null, error: { message } });
-window.__MOCK = { preaching, unavailable, salidas, moves, notices, docs, calls: [] };
+window.__MOCK = { preaching, unavailable, salidas, moves, notices, docs, cal: ["a-2"], calls: [] };
 const log = (k, a) => window.__MOCK.calls.push([k, a]);
 const today = day(0);
 const mine = (arr) => arr.filter((x) => x.person === ME);
@@ -131,6 +131,8 @@ const RPC = {
   feedback_form: (a) => ok(a.p_code === "demo" ? { open: true, date: today, church: "Oakland", obrero: "Luis Castro", to_rank: "Ayuda",
     questions: ["¿Cómo es su testimonio en la iglesia?", "¿Cumple fielmente sus asignaciones?", "¿Cómo trata a los hermanos?", "¿Recomienda esta promoción?"] } : a.p_code === "old" ? { open: false } : { open: false, missing: true }),
   feedback_submit: (a) => { log("feedback", a); return a.p_code === "demo" ? ok(null) : err("This form is closed"); },
+  calendar_mine: () => ok(window.__MOCK.cal.map((id) => ({ ref_id: id, status: "ok", note: null }))),
+  practice_calendar: (a) => { log("calendar", a); if (!a.remove && !window.__MOCK.cal.includes(a.id)) window.__MOCK.cal.push(a.id); return ok({ status: "ok" }); },
   practice_upload: (a) => { const d = { id: nid("d"), person: ME, name: a.name, doc_type: a.doc_type, size_bytes: a.size, created_at: new Date().toISOString(), review_status: "pending", review_note: null };
     docs.unshift(d); log("upload", a); return ok(d.id); },
 };

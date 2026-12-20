@@ -40,6 +40,14 @@ export const preachingAnswer = (id, accept, note) => rpc("preaching_answer", { p
 export const myPreaching = () => rpc("my_preaching");
 export const unavailableAdd = (from, to, note) => rpc("unavailable_add", { p_from: from, p_to: to, p_note: note || null });
 export const unavailableRemove = (id) => rpc("unavailable_remove", { p_id: id });
+// Google Calendar: a confirmed preaching goes on his own church calendar with reminders 1 week and 3 days before.
+export const calendarMine = () => rpc("calendar_mine", { p_kind: "preaching" });
+export async function calendarSync(id, remove = false) {
+  if (PRACTICE) return rpc("practice_calendar", { id, remove });
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/calendar`, { method: "POST", headers: { ...(await driveHeaders()), "Content-Type": "application/json" }, body: JSON.stringify({ kind: "preaching", id, remove }) });
+  let j = {}; try { j = await r.json(); } catch (e) { /* not JSON */ }
+  return j; // { status: "ok" | "removed" | "error", note?, link? }
+}
 
 // ---- requests ----
 export const churches = () => rpc("churches_list");

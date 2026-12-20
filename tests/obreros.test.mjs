@@ -51,6 +51,8 @@ const calls = (page, kind) => page.evaluate((k) => window.__MOCK.calls.filter((c
   await page.keyboard.press("Escape");
   await page.click("[data-accept]"); await page.waitForSelector(".toast");
   check("accept sends the answer", (await calls(page, "answer")).some((a) => a.p_accept === true && a.p_id === "a-1"));
+  await page.waitForFunction(() => window.__MOCK.calls.some((c) => c[0] === "calendar"));
+  check("accepting adds it to Google Calendar", (await calls(page, "calendar")).some((a) => a.id === "a-1" && !a.remove));
   await page.waitForFunction(() => !document.querySelector("[data-accept]"));
   check("after accepting: no answer buttons", !(await page.isVisible("[data-accept]")));
   check("notices listed, unread marked", (await page.locator("ul.list li.unread").count()) >= 1);
@@ -63,6 +65,9 @@ const calls = (page, kind) => page.evaluate((k) => window.__MOCK.calls.filter((c
   await page.click('.side [data-nav="agenda"]'); await page.waitForSelector(".week");
   check("agenda: 7 days in the week strip", (await page.locator(".week .day").count()) === 7);
   check("agenda: coming dates listed", (await page.locator(".preach").count()) >= 3);
+  check("agenda: dates already on the calendar say so", (await page.textContent("#view")).includes("En su calendario"));
+  await page.click("[data-cal]"); await page.waitForSelector(".toast");
+  check("add a confirmed date to the calendar by hand", (await calls(page, "calendar")).some((a) => a.id === "a-3"));
   await page.click("#add-away"); await page.waitForSelector("#away-form");
   await page.click("#away-form [type=submit]"); await page.waitForSelector(".toast");
   check("not-available days saved", (await calls(page, "unavailable")).length === 1);

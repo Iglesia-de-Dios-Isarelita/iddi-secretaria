@@ -3,7 +3,7 @@ import { t, friendly, getLang } from "../i18n.js";
 import { html, setHTML, $, $$, todayISO } from "../../../js/util.js";
 import { modal, toast, empty } from "../../../js/ui.js";
 import * as api from "../api.js";
-import { preachCard, wirePreach } from "./home.js";
+import { preachCard, wirePreach, calSet } from "./home.js";
 import { longDate, dateRange, iso } from "./common.js";
 
 let picked = null;
@@ -11,6 +11,7 @@ let picked = null;
 export async function render(view, app) {
   await app.reload();
   const me = app.me, list = me.preaching || [], away = me.unavailable || [];
+  const cal = await calSet();
   const start = new Date(); start.setDate(start.getDate() - start.getDay());
   const days = [...Array(7)].map((_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return iso(d); });
   if (!picked || !days.includes(picked)) picked = todayISO();
@@ -22,10 +23,10 @@ export async function render(view, app) {
       <div class="week" role="group" aria-label="${t("week")}">${days.map((d) => html`<button type="button" class="day${d === picked ? " on" : ""}${isAway(d) ? " away" : ""}" data-day="${d}" aria-pressed="${d === picked}" aria-label="${longDate(d)}">
         <span>${(([w]) => w.toUpperCase())(wd.format(new Date(d + "T00:00:00")))}${wd.format(new Date(d + "T00:00:00")).slice(1)}</span><span class="n">${Number(d.slice(8))}</span><span class="dt${list.some((a) => a.service_date === d) ? "" : " none"}" aria-hidden="true"></span></button>`)}</div>
       <p class="lbl day-lbl">${longDate(picked)}</p>
-      ${onDay.length ? html`<div class="stack">${onDay.map((a) => preachCard(a))}</div>` : html`<p class="muted">${isAway(picked) ? t("addUnavailable") : t("nothingDay")}</p>`}
+      ${onDay.length ? html`<div class="stack">${onDay.map((a) => preachCard(a, { cal }))}</div>` : html`<p class="muted">${isAway(picked) ? t("addUnavailable") : t("nothingDay")}</p>`}
     </section>
     <section class="card glass"><h2>${t("upcoming")}</h2>
-      ${list.length ? html`<div class="stack">${list.map((a) => preachCard(a))}</div>` : empty(t("noPreaching"))}
+      ${list.length ? html`<div class="stack">${list.map((a) => preachCard(a, { cal }))}</div>` : empty(t("noPreaching"))}
       <p class="note">${t("calNote")}</p></section>
     <section class="card glass"><div class="row between"><h2>${t("unavailableDays")}</h2><button type="button" class="soft" id="add-away">${t("addUnavailable")}</button></div>
       ${away.length ? html`<ul class="list">${away.map((u) => html`<li><div><strong>${dateRange(u.from_date, u.to_date)}</strong>${u.note ? html`<small>${u.note}</small>` : ""}</div><button type="button" class="link-btn" data-rm="${u.id}">${t("remove")}</button></li>`)}</ul>` : empty(t("noUnavailable"))}
