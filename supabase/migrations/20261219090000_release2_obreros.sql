@@ -1,4 +1,5 @@
 -- Release 2 — Obreros (applied from the 12 Dec draft, reviewed 19 Dec 2026 in the Obreros chat).
+-- Applied live 20 Dec 2026 in four parts: release2_obreros_part1 … part4 (before release7-part2's migrations; they don't overlap).
 -- Changes from the draft: keeps Congregación's sign-in and has_any_position (church email rule), keeps the files purposes
 -- library/circular, uses person_notices (Release 7) for notices to one person, obreros must sign in with a church email,
 -- registering an obrero turns on "Predica", a suspension turns it off and cancels pending preaching, certificate files.
@@ -444,7 +445,7 @@ begin
   if not found or pr.status <> 'visit' or pr.visit_date <> (now() at time zone 'America/Los_Angeles')::date then raise exception 'This form is closed'; end if;
   if jsonb_typeof(p_answers) <> 'array' or jsonb_array_length(p_answers) > 20 or length(p_answers::text) > 8000 then raise exception 'Too long'; end if;
   if (select count(*) from public.promotion_feedback where promotion_id = pr.id) >= 500 then raise exception 'This form is closed'; end if;
-  insert into public.promotion_feedback(promotion_id, answers, name) values (pr.id, p_answers, nullif(left(btrim(p_name), 80), ''));
+  insert into public.promotion_feedback(promotion_id, answers, name) values (pr.id, p_answers, null);  -- always anonymous (19 Dec)
 end $$;
 
 -- ---------- suspensions: the zone proposes and signs, the national level co-signs; then he cannot preach or sign in ----------
