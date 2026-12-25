@@ -74,7 +74,7 @@ window.__MOCK = { orgs, people, memberships, positions, families, notifications,
   settings: { domains: [{ domain: "iddieua.org", active: true }, { domain: "iddioakland.org", active: true }, { domain: "iddisv.org", active: true }], admins: ["me@iddioakland.org", "superuser@iddioakland.org"] } };
 
 const desc = (root) => { const out = [root]; for (let i = 0; i < out.length; i++) orgs.filter((o) => o.parent_id === out[i]).forEach((o) => out.push(o.id)); return out; };
-const adminOrgs = { local: ["o-oak"], enc: ["o-oak"], zone: ["o-zsw"], natsv: ["o-sv"], master: ["o-int"], society: [], none: [], preacher: [] }[role];
+const adminOrgs = { local: ["o-oak"], enc: ["o-oak"], zone: ["o-zsw"], natsv: ["o-sv"], master: ["o-int"], society: [], none: [], preacher: [], it: [] }[role];
 const managed = new Set(adminOrgs.flatMap(desc));
 const myPositions = {
   local: [{ id: "pos-1", title: "secretario", organization_id: "o-oak", kind: "church", org_name: "Oakland" }],
@@ -82,7 +82,7 @@ const myPositions = {
   zone: [{ id: "pos-z", title: "secretario", organization_id: "o-zsw", kind: "zone", org_name: "Zona Suroeste" }],
   natsv: [{ id: "pos-n", title: "encargado", organization_id: "o-sv", kind: "national", org_name: "Administración Nacional El Salvador" }],
   society: [{ id: "pos-3", title: "secretario", organization_id: "s-oakland-juvenil", kind: "society", org_name: "Sociedad Juvenil" }],
-  master: [], none: [], preacher: [],
+  master: [], none: [], preacher: [], it: [],
 }[role];
 const ok = (data) => ({ data, error: null });
 const err = (message) => ({ data: null, error: { message } });
@@ -114,6 +114,7 @@ function query(table) {
 const canAppoint = (org, title) => {
   if (["master", "zone", "natsv"].includes(role)) return true;
   const o = orgs.find((x) => x.id === org);
+  if (role === "it") return o.kind !== "national" && desc("o-usa").includes(org) && o.id !== "o-usa";
   if (o.kind === "church" && ["encargado", "suplente"].includes(title)) return false;
   return role === "enc";
 };
@@ -349,6 +350,9 @@ const RPC = {
     return ok(list.slice(a.p_offset || 0, (a.p_offset || 0) + 30).map((r) => ({ ...r, total_count: list.length }))); },
   calendar_practice: (a) => { window.__MOCK.calls.push(["calendar", a]); return ok({ status: "error", note: "not_authorized" }); },
   calendar_mine: () => ok([]),
+  it_person_add: (a) => { const p = a.p; window.__MOCK.calls.push(["it_person", p]); if (!p.email || !/@iddi(oakland|eua|sv)\.org$/i.test(p.email)) return err("Use a church email");
+    const old = people.find((x) => (x.email || "").toLowerCase() === p.email.toLowerCase()); if (old) return ok(old.id);
+    const np = P(p.church_id, p.first_name, p.last_name, { email: p.email.toLowerCase() }); people.push(np); return ok(np.id); },
   finance_links: (a) => ok(positions.filter((x) => x.organization_id === a.p_church && x.title === "tesorero" && !x.end_date).map((x) => ({ position_id: x.id, finance_status: x.finance_status || null, finance_note: x.finance_note || null }))),
   finance_link_practice: (a) => { window.__MOCK.calls.push(["finance", a]); return ok({ status: "enviado", note: "Esperando aprobación en Finanzas" }); },
   finance_link_mark: (a) => { const x = positions.find((y) => y.id === a.p_position); if (!x) return err("Not allowed"); Object.assign(x, { finance_status: a.p_status, finance_note: a.p_note }); return ok(null); },
@@ -410,7 +414,7 @@ const RPC = {
   submit_feedback: (a) => { window.__MOCK.calls.push(["feedback", a]); feedback.push({ id: id("fb"), created_at: new Date().toISOString(), email: "me@iddioakland.org", person_name: "Salomón Hernández", org_name: "Oakland", kind: a.p_kind, subject: a.p_subject, message: a.p_message, page: a.p_page, status: "new" }); return ok("fb"); },
   feedback_inbox: () => role === "master" ? ok(feedback.length ? feedback : [{ id: "fb-1", created_at: new Date().toISOString(), email: "x@iddioakland.org", person_name: "Marta Ruiz", org_name: "Oakland", kind: "idea", subject: "Agregar fecha de boda", message: "Sería útil.", page: "#/personas/miembros", status: "new" }]) : err("Not allowed"),
   set_feedback_status: (a) => { window.__MOCK.calls.push(["fbstatus", a]); return ok(null); },
-  app_context: () => ok({ email: "me@iddioakland.org", is_master: role === "master", reads_feedback: role === "master", manages_access: ["local", "enc", "zone", "natsv", "master"].includes(role), no_zone_officers: ["o-zsv"], access: [], prefs: role === "enc" ? { language: "en", appearance: "dark", accent: "green" } : null, person: role === "master" || role === "none" ? null : { id: role === "society" ? "p-ana" : "p-me", first_name: role === "society" ? "Ana" : "Salomón", last_name: role === "society" ? "Morales" : "Hernández", sex: role === "society" ? "F" : "M", church_id: "o-oak" },
+  app_context: () => ok({ email: "me@iddioakland.org", is_master: role === "master", reads_feedback: role === "master", manages_access: ["local", "enc", "zone", "natsv", "master", "it"].includes(role), it_orgs: role === "it" ? [{ organization_id: "o-usa", kind: "national", org_name: "Administración Nacional Estados Unidos" }] : [], it_kind: role === "it" ? "national" : null, no_zone_officers: ["o-zsv"], access: [], prefs: role === "enc" ? { language: "en", appearance: "dark", accent: "green" } : null, person: role === "master" || role === "none" ? null : { id: role === "society" ? "p-ana" : "p-me", first_name: role === "society" ? "Ana" : "Salomón", last_name: role === "society" ? "Morales" : "Hernández", sex: role === "society" ? "F" : "M", church_id: "o-oak" },
     positions: myPositions, admin_orgs: adminOrgs, society_orgs: role === "society" ? ["s-oakland-juvenil"] : [] }),
   org_tree: () => ok(role === "none" ? [] : orgs.map((o) => ({ ...o, managed: managed.has(o.id), readable: managed.has(o.id) }))),
   org_save: (a) => {

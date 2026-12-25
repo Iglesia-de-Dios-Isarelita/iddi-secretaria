@@ -5,13 +5,14 @@ import { modal, field, toast, empty } from "../ui.js";
 import * as api from "../api.js";
 
 export async function render(view, app) {
-  const zones = app.orgs.filter((o) => o.kind === "zone" && o.managed);
+  // zones this person manages, or that Soporte IT (nacional or de zona) sets up
+  const zones = app.orgs.filter((o) => o.kind === "zone" && (o.managed || (app.itCovers(o.id) && ["national", "zone"].includes(app.ctx.it_kind))));
   if (!zones.length) return setHTML(view, empty(t("noZones")));
   setHTML(view, html`${zones.map((z) => html`<section class="card glass">
     <div class="row between"><h2>${z.name} <span class="muted small">· ${app.orgName(z.parent_id)}</span></h2><button type="button" class="soft" data-add="${z.id}">+ ${t("newChurch")}</button></div>
     <ul class="list">${app.childrenOf(z.id, ["church"]).map((c) => html`<li><span class="who"><strong>${t("churchOf", { name: c.name })}</strong>
       <small>${[c.address, c.city, c.state].filter(Boolean).join(", ") || t("noAddress")}${c.is_public ? " · " + t("onPortal") : ""}</small></span>
-      <button type="button" class="ghost" data-edit="${c.id}">${t("edit")}</button></li>`)}</ul></section>`)}`);
+      ${c.managed || app.itMay(c.id) ? html`<button type="button" class="ghost" data-edit="${c.id}">${t("edit")}</button>` : ""}</li>`)}</ul></section>`)}`);
   $$("[data-add]", view).forEach((b) => b.addEventListener("click", () => churchForm(app, { parent_id: b.dataset.add })));
   $$("[data-edit]", view).forEach((b) => b.addEventListener("click", () => churchForm(app, app.byId.get(b.dataset.edit))));
 }

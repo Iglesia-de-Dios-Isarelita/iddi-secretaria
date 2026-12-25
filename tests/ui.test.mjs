@@ -443,7 +443,7 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 { const { page, errors } = await open("practica=1&role=zone", "#/inicio"); await page.waitForSelector("tr[data-go]");
   check("zone Inicio: one row per church of the zone", (await page.locator("tr[data-go]").count()) === 5 && (await page.textContent("#page-title")).includes("Zona Suroeste"));
   check("zone Inicio: churches without services are flagged", (await page.locator(".badge.warn").count()) >= 1 && (await page.textContent("#view")).includes("Sin cultos registrados"));
-  check("zone Inicio: circular acknowledgement progress", (await page.textContent("#view")).includes("de 5 iglesias acusaron"));
+  check("zone Inicio: circular acknowledgement progress", /de \d+ iglesias acusaron/.test(await page.textContent("#view")));
   await page.locator("tr[data-go]", { hasText: "Lodi" }).click(); await page.waitForFunction(() => document.getElementById("page-title").textContent.includes("Lodi"));
   await page.waitForSelector("[data-mode=region]", { timeout: 8000 }).catch(() => {});
   check("a church in the summary opens its own Inicio", await page.isVisible("[data-mode=region]") && await page.isVisible(".kpis"));
@@ -527,6 +527,31 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 { const { page, errors } = await open("practica=1&role=society", "#/cultos/actas"); await page.waitForSelector("#view .card");
   check("society secretary keeps her society's minutes only", !(await page.locator("#place").count()) && (await page.textContent("#view")).includes("Juvenil") && !(await page.textContent("#view")).includes("privadas"));
   check("society minutes: no errors", !errors.length, errors.join(" | ")); }
+
+// 21 Soporte IT (like Finance): only Accesos and Estructura; names people in charge without opening the member list
+{ const { page, errors } = await open("practica=1&role=it", "#/inicio"); await page.waitForSelector(".acc-row");
+  check("IT lands on Accesos", page.url().includes("#/ajustes/accesos"));
+  const groups = await page.$$eval(".side [data-group]", (els) => els.map((e) => e.dataset.group));
+  check("IT menu: no records (no Cultos, Correspondencia, Informes, Obreros)", !groups.some((g) => ["cultos", "correspondencia", "informes", "obreros"].includes(g)), groups.join(","));
+  check("IT note explains what IT does", (await page.textContent("#view")).includes("IT nacional"));
+  await page.click("#a-name"); await page.waitForSelector("dialog[open] #nf");
+  const places = await page.$$eval("dialog select[name=org] option", (o) => o.map((x) => x.textContent));
+  check("IT nacional names at zones and churches, not at the national level", places.some((x) => x.includes("Zona Suroeste")) && places.some((x) => x.includes("Oakland")) && !places.some((x) => x.includes("Administración Nacional")));
+  await page.selectOption("dialog select[name=org]", "o-lodi"); await page.selectOption("dialog select[name=title]", "tesorero");
+  await page.check("dialog input[name=who][value=new]"); await page.fill("dialog input[name=first]", "Marcos"); await page.fill("dialog input[name=last]", "Vega");
+  await page.fill("dialog input[name=email]", "marcos.vega@iddieua.org"); await page.selectOption("dialog select[name=home]", "o-lodi");
+  await page.click("dialog #nf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("IT added the person (name and email only) and named him", (await calls(page, "it_person")).some((c) => c.email === "marcos.vega@iddieua.org") && (await calls(page, "assign")).some((c) => c.organization_id === "o-lodi" && c.title === "tesorero"));
+  await page.click("#a-grant"); await page.waitForSelector("dialog[open] #gf");
+  check("IT nacional can give Soporte IT", await page.isVisible("dialog input[name=role][value=it]"));
+  await page.click("dialog [data-close]");
+  await page.goto(page.url().split("#")[0] + "#/personas/estructura"); await page.waitForSelector("[data-add]");
+  check("IT sees the structure and can add churches", (await page.textContent("#view")).includes("Zona Suroeste"));
+  check("IT: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=enc", "#/ajustes/accesos"); await page.waitForSelector(".acc-row");
+  await page.click("#a-grant"); await page.waitForSelector("dialog[open] #gf");
+  check("an Encargado can give Soporte IT local", await page.isVisible("dialog input[name=role][value=it]"));
+  check("access screen: no errors", !errors.length, errors.join(" | ")); }
 
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;

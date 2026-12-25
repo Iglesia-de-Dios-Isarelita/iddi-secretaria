@@ -101,6 +101,7 @@ export function friendlyError(err, tr) {
     ["Record it after it happens", "errAfterHappens"], ["Enter both spouses", "errSpouses"], ["Choose two different people", "errTwoPeople"], ["Choose the date", "errChooseDate"],
     ["Only active members can be transferred", "errOnlyActive"], ["Choose the church that receives the member", "errChooseDest"], ["already has a transfer waiting", "errTransferOpen"],
     ["agreements already fulfilled or repealed", "errMinuteAgreements"],
+    ["This country has no zone officers", "errNoZoneLevel"], ["Use a church email", "errChurchEmail"],
     ["Say why", "errReason"],
     ["Not allowed", "errNotAllowed"],
   ];

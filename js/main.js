@@ -32,6 +32,22 @@ export const app = {
   // Secretario, Encargado or Suplente of this very church (or the Master Administrator): only they request an Exaltación.
   isLocalOf: (id) => app.isMaster() || (app.ctx.positions || []).some((p) => p.organization_id === id && ["encargado", "suplente", "secretario"].includes(p.title)),
   canAppointBoard: () => app.leadsAbove() || app.leadsChurch(),
+  // Soporte IT: the places where this person is IT, and whether a place is inside one of them.
+  itOrgs: () => (app.ctx.it_orgs || []).map((o) => o.organization_id),
+  itCovers: (id) => app.itOrgs().some((top) => { let o = app.byId.get(id); while (o) { if (o.id === top) return true; o = app.byId.get(o.parent_id); } return false; }),
+  // IT may set up this place (below its IT place, as in Finance): IT nacional zones/churches/societies, IT de zona
+  // churches/societies, IT local societies of its church. Zones only where the country has a zone level.
+  itMay: (id) => { const o = app.byId.get(id); if (!o) return false;
+    return app.itOrgs().some((top) => {
+      if (top === id) return false;
+      let x = app.byId.get(o.parent_id), under = false;
+      while (x) { if (x.id === top) { under = true; break; } x = app.byId.get(x.parent_id); }
+      if (!under) return false;
+      const tk = (app.byId.get(top) || {}).kind;
+      if (tk === "national") return ["zone", "church", "society", "department"].includes(o.kind) && (o.kind !== "zone" || !app.noOfficers(id));
+      if (tk === "zone") return ["church", "society", "department"].includes(o.kind);
+      return ["society", "department"].includes(o.kind);
+    }); },
   // What kind of work this person does here; decides the menu and the Inicio.
   roles: () => {
     const pos = app.ctx.positions || [], admin = app.admin();
@@ -41,7 +57,8 @@ export const app = {
     const leader = pos.some((p) => p.kind === "church" && ["encargado", "suplente"].includes(p.title));
     const society = app.societyOrgs().length > 0;
     const staff = master || above || churchAdmin || reader;
-    return { master, above, churchAdmin, leader, society, reader, staff, societyOnly: society && !staff };
+    const it = app.itOrgs().length > 0;
+    return { master, above, churchAdmin, leader, society, reader, staff, it, itOnly: it && !staff && !society, societyOnly: society && !staff };
   },
   // Encargado (or Líder) of this society: names its secretary, treasurer and helpers.
   leadsSociety: (id) => (app.ctx.positions || []).some((p) => p.organization_id === id && ["encargado", "lider"].includes(p.title)),
@@ -107,7 +124,7 @@ const VIEWS = {
 // Who sees each section (Paso 2 of "qué ve cada nivel"): staff = church, zone and country people; society = society officers.
 const SEES = {
   "personas/miembros": (r) => r.staff, "personas/sociedades": (r) => r.staff || r.society, "personas/directiva": (r) => r.staff,
-  "personas/directorio": () => true, "personas/estructura": (r) => r.above, "personas/traslados": (r) => r.staff,
+  "personas/directorio": () => true, "personas/estructura": (r) => r.above || r.it, "personas/traslados": (r) => r.staff,
   "obreros/*": (r) => r.leader || r.above || r.master,
   "obreros/directorio-obreros": (r) => r.churchAdmin || r.leader || r.above || r.master, "obreros/promociones": (r) => r.churchAdmin || r.above || r.master,
   "obreros/examenes": (r) => r.above || r.master, "obreros/suspensiones": (r) => r.leader || r.above || r.master,
@@ -117,7 +134,10 @@ const SEES = {
   "correspondencia/*": (r) => r.staff, "informes/*": (r) => r.staff,
   "informes/comentarios": () => !!app.ctx.reads_feedback, "ajustes/accesos": () => !!app.ctx.manages_access, "ajustes/configuracion": () => app.isMaster(),
 };
-const sees = (g, id) => { const r = app.roles(), f = SEES[`${g.id}/${id}`] || SEES[`${g.id}/*`]; return f ? f(r) : true; };
+// Soporte IT alone sees only the access and structure screens (it never opens the records).
+const IT_ONLY = new Set(["ajustes/accesos", "personas/estructura"]);
+const sees = (g, id) => { const r = app.roles(); if (r.itOnly) return IT_ONLY.has(`${g.id}/${id}`);
+  const f = SEES[`${g.id}/${id}`] || SEES[`${g.id}/*`]; return f ? f(r) : true; };
 // A group shows when it has a section this person sees (or, without sections, when it is not hidden).
 const groupShown = (g) => (g.subs.length ? visibleSubs(g).length > 0 : !g.hidden);
 const visibleSubs = (g) => g.subs.filter(([id]) => sees(g, id))
@@ -139,7 +159,7 @@ async function boot() {
     app.ctx = ctx;
     // preferences saved in the account follow the person to every device
     if (ctx.prefs) { adopt(ctx.prefs); if (ctx.prefs.language && ctx.prefs.language !== getLang()) setLang(ctx.prefs.language); }
-    const works = ctx.is_master || (ctx.admin_orgs || []).length || (ctx.society_orgs || []).length || (ctx.read_orgs || []).length;
+    const works = ctx.is_master || (ctx.admin_orgs || []).length || (ctx.society_orgs || []).length || (ctx.read_orgs || []).length || (ctx.it_orgs || []).length;
     if (!works) {
       // Treasurers and others do not use Secretaría; a preacher who was asked to preach sees only "Mis predicaciones".
       if (ctx.person && (ctx.person.preaches || ctx.my_preaching)) return renderPreacherOnly();
@@ -183,7 +203,7 @@ function topTitle() {
   return `${p.title === "otro" ? p.custom_title : t("pos_" + p.title)} · ${p.org_name}`;
 }
 
-const PRACTICE_ROLES = [["local", "prLocal"], ["enc", "prEnc"], ["society", "prSociety"], ["zone", "prZone"], ["natsv", "prNatSv"], ["master", "prMaster"]];
+const PRACTICE_ROLES = [["local", "prLocal"], ["enc", "prEnc"], ["society", "prSociety"], ["zone", "prZone"], ["natsv", "prNatSv"], ["it", "prIt"], ["master", "prMaster"]];
 const svg = (d, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 export const ICON = {
   inicio: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M10 21v-6h4v6",

@@ -104,6 +104,7 @@ async function regionHome(view, app, regions) {
 }
 
 export async function render(view, app) {
+  if (app.roles().itOnly) { location.replace("#/ajustes/accesos"); return; } // Soporte IT works only in Accesos and Estructura
   const churchId = app.churchId;
   const regions = app.roles().societyOnly ? [] : regionsOf(app);
   if (regions.length && (store(MODE_KEY) !== "church" || !churchId)) {
