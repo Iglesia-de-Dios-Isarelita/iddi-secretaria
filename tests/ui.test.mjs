@@ -290,8 +290,8 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.waitForSelector("dialog[open] #rf"); await page.fill("dialog input[name=reason]", "Registrado por error"); await page.click("dialog #rf [type=submit]");
   await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   check("marriage removed with a reason", (await calls(page, "marriage_remove")).some((c) => c.p_reason === "Registrado por error"));
-  await page.goto(base + "/?role=local#/cultos/pedir-obrero"); await page.waitForSelector(".soon");
-  check("Pedir a Obrero: practice only until its database part is live", (await page.textContent(".soon")).includes("práctica"));
+  await page.goto(base + "/?role=local#/cultos/pedir-obrero"); await page.waitForSelector("#ao-new");
+  check("Pedir a Obrero is open to the local church", (await page.textContent("#view")).includes("La iglesia pide un obrero"));
   check("release 3 run: no errors", !errors.length, errors.join(" | ")); }
 { const { page, errors } = await open("role=society", "#/cultos/cultos"); await page.waitForSelector("#view .empty, #view .card");
   check("society secretary: no services screen without a church", true);
