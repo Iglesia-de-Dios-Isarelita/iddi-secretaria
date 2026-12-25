@@ -18,7 +18,7 @@ export async function render(view, app, rest = []) {
   if (rest[0]) return detail(view, app, rest[0]);
   const scope = scopeOf(app);
   const rows = await api.promotionsList(scope);
-  const canAsk = app.churches().some((c) => app.canEdit(c.id));
+  const canAsk = app.churches().some((c) => app.isLocalOf(c.id));
   setHTML(view, html`<section class="card glass stack">
     <div class="row between wrap">${scopePicker(app, () => render(view, app))}
       ${canAsk ? html`<button type="button" class="primary" id="ex-new">${t("exNew")}</button>` : ""}</div>
@@ -33,7 +33,7 @@ export async function render(view, app, rest = []) {
 }
 
 async function pickObrero(app, done) {
-  const churches = app.churches().filter((c) => app.canEdit(c.id));
+  const churches = app.churches().filter((c) => app.isLocalOf(c.id));
   const all = (await Promise.all(churches.map((c) => api.obrerosList(c.id)))).flat();
   const list = all.filter((o, i) => all.findIndex((x) => x.person_id === o.person_id) === i && o.status === "active" && o.rank !== "ministro" && !o.open_promotion);
   if (!list.length) return toast(t("exNoObreros"), "bad");
@@ -45,6 +45,7 @@ async function pickObrero(app, done) {
 async function detail(view, app, id) {
   const pr = await api.promotionGet(id);
   const again = () => detail(view, app, id);
+  const nat = pr.step_level === "national";   // country without zone officers: one national signature
   const open = OPEN.includes(pr.status), act = pr.can_act && open;
   const g = pr.grade, sigs = pr.signatures || [], fb = pr.feedback;
   const st = (n) => { const order = { requested: 1, review: 2, visit: 3, approved: 7, rejected: 0, cancelled: 0 }[pr.status];
@@ -81,7 +82,7 @@ async function detail(view, app, id) {
         <div class="qr-box">${raw(qrSvg(feedbackUrl(pr.feedback_code), 240, t("exQr")))}<strong>${pr.person} · ${rankLabel(pr.to_rank)}</strong></div>
         <div class="row end wrap"><button type="button" class="soft" id="qr-copy">${t("exQrCopy")}</button><button type="button" class="primary" id="qr-full">${t("exQrFull")}</button></div>
         ${answers(fb)}` : html`${pr.status === "approved" ? answers(fb) : html`<p class="muted small">${t("exVisitFirst")}</p>`}`)}
-      ${step(5, t("exStep5"), html`<p class="muted small">${t("exSignHelp")}</p>
+      ${step(5, nat ? t("exStep5Nat") : t("exStep5"), html`<p class="muted small">${nat ? t("exSignHelpNat") : t("exSignHelp")}</p>
         ${sigs.length ? html`<div class="sig-row">${sigs.map((s) => html`<div class="sig-card">${s.picture ? html`<img src="${s.picture}" alt="${t("exSigned")}: ${s.name}">` : ""}<strong>${s.name}</strong><small class="muted">${s.role} · ${fmtDateTime(s.at)}</small></div>`)}</div>` : ""}
         ${act && pr.status === "visit" ? (g && g.passed ? html`<div class="row end"><button type="button" class="primary" id="f-sign">${t("exSign")}</button></div>` : html`<p class="small">${t("exNeedPass")}</p>`) : ""}`)}
       ${step(6, t("exStep6"), pr.status === "approved" ? html`<p class="small">${t("certCode")}: <strong>${pr.certificate_code || ""}</strong></p>
@@ -90,7 +91,7 @@ async function detail(view, app, id) {
         <p class="muted small">${t("otherDocsLater")}</p>` : "")}
     </ol>
     ${act ? html`<div class="row end"><button type="button" class="ghost danger-text" id="f-reject">${t("exReject")}</button></div>` : ""}
-    ${!pr.can_act && open ? html`<p class="muted small">${t("exOnlyZone")}</p>` : ""}
+    ${!pr.can_act && open ? html`<p class="muted small">${nat ? t("exOnlyNat") : t("exOnlyZone")}</p>` : ""}
   </section>`);
   wire(view, app, pr, again);
 }
@@ -170,7 +171,7 @@ export async function makeCertificate(pr) {
   const code = pr.certificate_code; if (!code) return;
   const lang = getLang(), when = new Date((pr.certificate && pr.certificate.issued_at) || pr.decided_at || Date.now());
   const dfmt = (d) => d.toLocaleDateString(lang === "en" ? "en-US" : "es", { day: "numeric", month: "long", year: "numeric" });
-  const order = ["zone_secretario", "zone_encargado"];
+  const order = ["zone_secretario", "zone_encargado", "national"];
   const sigs = [...(pr.signatures || [])].filter((s) => order.includes(s.step)).sort((a, b) => order.indexOf(a.step) - order.indexOf(b.step));
   const blob = await certificatePdf({
     heading: t("certHeading"), title: rankLabel(pr.to_rank).toUpperCase(), lead: t("certLead"), person: pr.person,

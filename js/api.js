@@ -252,4 +252,11 @@ export const salidaDecide = (id, okay, note, sig) => rpc("salida_decide", { p_id
 export const movesList = (org) => rpc("moves_list", { p_org: org });
 export const moveRequest = (person, to, reason) => rpc("move_request", { p_person: person, p_to: to, p_reason: reason || null });
 export const moveDecide = (id, okay, note, sig) => rpc("move_decide", { p_id: id, p_ok: okay, p_note: note || null, p_sig: sig || null });
+// Pedir a Obrero: a church asks its zone (or country) for a preacher
+export const preacherRequests = (org) => rpc("preacher_requests_list", { p_org: org });
+export const preacherRequestCreate = (p) => rpc("preacher_request_create", { p });
+export const preacherRequestCandidates = (id) => rpc("preacher_request_candidates", { p_id: id });
+export const preacherRequestAssign = (id, person) => rpc("preacher_request_assign", { p_id: id, p_person: person });
+export const preacherRequestReject = (id, note) => rpc("preacher_request_reject", { p_id: id, p_note: note });
+export const preacherRequestCancel = (id, reason) => rpc("preacher_request_cancel", { p_id: id, p_reason: reason });
 export const certificateVerify = (code) => rpc("certificate_verify", { p_code: code });

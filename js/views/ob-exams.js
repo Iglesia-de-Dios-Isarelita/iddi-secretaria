@@ -6,7 +6,7 @@ import { modal, field, options, toast, empty } from "../ui.js";
 import * as api from "../api.js";
 import { RANKS, rankLabel, badge, scopeOf, scopePicker, dateLine } from "./ob-common.js";
 
-const builders = (app) => app.orgs.filter((o) => ["national", "zone"].includes(o.kind) && (app.admin().has(o.id) || app.isMaster()));
+const builders = (app) => app.orgs.filter((o) => ["national", "zone"].includes(o.kind) && !app.noOfficers(o.id) && (app.admin().has(o.id) || app.isMaster()));
 
 export async function render(view, app) {
   const scope = scopeOf(app);

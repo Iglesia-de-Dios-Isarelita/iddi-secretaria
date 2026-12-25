@@ -40,7 +40,7 @@ const calls = (page, kind) => page.evaluate((k) => window.__MOCK.calls.filter((c
 
 // 2 person without a position
 { const { page } = await open("role=none"); await page.waitForSelector(".login-card h1");
-  check("no position → no-access message", (await page.textContent(".login-card")).includes("cargo")); }
+  check("no position → no-access message", (await page.textContent(".login-card")).includes("jerarquía")); }
 
 // 3 Secretario local of Oakland
 const { page, errors } = await open("role=local");
@@ -291,7 +291,7 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   check("marriage removed with a reason", (await calls(page, "marriage_remove")).some((c) => c.p_reason === "Registrado por error"));
   await page.goto(base + "/?role=local#/cultos/pedir-obrero"); await page.waitForSelector(".soon");
-  check("Pedir a Obrero waits for the Obreros app", (await page.textContent(".soon")).includes("Obreros"));
+  check("Pedir a Obrero: practice only until its database part is live", (await page.textContent(".soon")).includes("práctica"));
   check("release 3 run: no errors", !errors.length, errors.join(" | ")); }
 { const { page, errors } = await open("role=society", "#/cultos/cultos"); await page.waitForSelector("#view .empty, #view .card");
   check("society secretary: no services screen without a church", true);

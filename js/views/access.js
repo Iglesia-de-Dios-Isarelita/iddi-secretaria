@@ -13,9 +13,9 @@ const grantLabel = (g) => `${t("app_" + g.app)} · ${t("role_" + g.role)} · ${g
 
 // Places this person can manage access for: where they are Encargado, Suplente or Secretario (and below).
 function scopes(app) {
-  if (app.isMaster()) return app.orgs.filter((o) => ["international", "national", "zone", "church"].includes(o.kind)).map((o) => [o.id, o.name, o.kind]);
+  if (app.isMaster()) return app.orgs.filter((o) => ["international", "national", "zone", "church"].includes(o.kind) && !app.noOfficers(o.id)).map((o) => [o.id, o.name, o.kind]);
   const tops = (app.ctx.positions || []).filter((p) => ["encargado", "suplente", "secretario"].includes(p.title) && ["international", "national", "zone", "church"].includes(p.kind)).map((p) => p.organization_id);
-  const out = []; const add = (id) => { const o = app.byId.get(id); if (o && !out.some((x) => x[0] === id)) { out.push([o.id, o.name, o.kind]); app.childrenOf(id, ["national", "zone", "church"]).forEach((c) => add(c.id)); } };
+  const out = []; const add = (id) => { const o = app.byId.get(id); if (o && !out.some((x) => x[0] === id)) { if (!app.noOfficers(id)) out.push([o.id, o.name, o.kind]); app.childrenOf(id, ["national", "zone", "church"]).forEach((c) => add(c.id)); } };
   tops.forEach(add); return out;
 }
 

@@ -159,6 +159,41 @@ const gone = (page) => page.waitForFunction(() => !document.querySelector("dialo
   await v.goto(base + "/verificar/index.html?c=NOPE&lang=en"); await v.waitForSelector(".error-box"); check("verify page in English", (await v.textContent(".error-box")).includes("couldn't find"));
   check("master/verify: no errors", !errors.length, errors.join(" | ")); }
 
+// E. Pedir a Obrero: the church asks, the zone picks a free obrero
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/pedir-obrero"); await page.waitForSelector("#ao-new");
+  check("local sees its request waiting for the zone, cannot assign", (await page.textContent("#view")).includes("Espera respuesta de Zona Suroeste") && !(await page.locator("[data-pick]").count()));
+  await page.click("#ao-new"); await page.waitForSelector("#ao-f"); const d = await page.evaluate(() => { const x = new Date(); x.setDate(x.getDate() + 20); return x.toLocaleDateString("en-CA"); });
+  await page.fill("#ao-f [name=date]", d); await page.selectOption("#ao-f [name=rank]", "diacono"); await page.fill("#ao-f [name=note]", "Aniversario"); await page.click("#ao-f [type=submit]"); await gone(page);
+  check("request sent with date and lowest jerarquía", (await calls(page, "ask_create")).some((c) => c.church_id === "o-oak" && c.service_date === d && c.min_rank === "diacono"));
+  await page.waitForFunction(() => document.querySelectorAll("#view .list li").length === 2);
+  await page.locator("#view [data-cancel]").last().click(); await page.fill("dialog input[name=reason]", "Ya no hace falta"); await page.click("dialog #rf [type=submit]"); await gone(page);
+  check("church can cancel its request", (await calls(page, "ask_cancel")).length === 1);
+  check("pedir a obrero (local): no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=zone", "#/cultos/pedir-obrero"); await page.waitForSelector("[data-pick]");
+  await page.click("[data-pick]"); await page.waitForSelector("#ao-list li");
+  check("obrero away that day cannot be chosen", await page.locator('[data-p="p-dan"]').isDisabled());
+  await page.fill("#ao-q", "pedro"); check("search narrows the list", (await page.locator("#ao-list li").count()) === 1);
+  await page.click('[data-p="p-pedro"]'); await gone(page); await page.waitForFunction(() => document.querySelector("#view").textContent.includes("Falta que acepte"));
+  check("zone assigns the obrero", (await calls(page, "ask_assign"))[0].p_person === "p-pedro");
+  await page.goto(base + "/?practica=1&role=zone#/obreros/promociones"); await page.waitForSelector("#view .list"); check("zone cannot request an Exaltación", !(await page.locator("#ex-new").count()));
+  check("pedir a obrero (zone): no errors", !errors.length, errors.join(" | ")); }
+
+// F. El Salvador: no zone officers, one national signature
+{ const { page, errors } = await open("practica=1&role=natsv", "#/obreros/promociones/pr-sv"); await page.waitForSelector("#f-grade");
+  check("El Salvador: national signature step", (await page.textContent("#view")).includes("firma el Encargado Nacional o el Secretario Nacional"));
+  const i = page.locator("#f-grade input[data-q]"); await i.nth(0).fill("40"); await i.nth(1).fill("30"); await i.nth(2).fill("30"); await page.click("#f-grade button.primary"); await page.waitForSelector("#f-sign");
+  await page.click("#f-sign"); await sig(page, "Salomón Hernández"); await page.waitForFunction(() => window.__MOCK.calls.some((c) => c[0] === "certificate_attach"));
+  check("El Salvador: one national signature approves and makes the certificate", (await calls(page, "promotion_sign")).length === 1);
+  await page.goto(base + "/?practica=1&role=natsv#/obreros/examenes"); await page.waitForSelector("#tb-new"); await page.click("#tb-new"); await page.waitForSelector("#tb-f");
+  check("El Salvador: tests only for the country, not its zones", (await page.locator("#tb-f [name=org] option").count()) === 1);
+  await page.goto(base + "/?practica=1&role=natsv#/cultos/pedir-obrero"); await page.waitForSelector("[data-pick]"); check("El Salvador: the national administration answers Pedir a Obrero", true);
+  check("El Salvador: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=master", "#/obreros/encargados"); await page.waitForSelector("[data-off]");
+  await page.locator('[data-off="o-usa|encargado"]').click(); await page.waitForSelector("#of-f"); await page.waitForFunction(() => document.querySelectorAll("#of-f [name=person] option").length > 1);
+  await page.selectOption("#of-f [name=person]", "p-dan"); await page.click("#of-f [type=submit]"); await gone(page);
+  check("master names the Encargado Nacional", (await calls(page, "assign")).some((c) => c.organization_id === "o-usa" && c.title === "encargado" && c.person_id === "p-dan"));
+  check("encargados: no errors", !errors.length, errors.join(" | ")); }
+
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);

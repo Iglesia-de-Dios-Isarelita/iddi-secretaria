@@ -56,7 +56,7 @@ async function openFile(app, row, done) {
   const file = await api.obreroFile(row.person_id);
   const local = app.canEdit(row.church_id), zone = !!app.leadsAbove();
   const ob = file.obrero || {};
-  const canAsk = local && ob.status === "active" && ob.rank !== "ministro" && !row.open_promotion;
+  const canAsk = app.isLocalOf(row.church_id) && ob.status === "active" && ob.rank !== "ministro" && !row.open_promotion;
   const m = modal(row.name, html`<div class="stack">
     <dl class="kvs">${kv(t("churchWord"), row.church)}${kv(t("obRank"), rankLabel(ob.rank))}${kv(t("obSince"), dateLine(ob.since))}
       ${row.email ? kv(t("email"), row.email) : ""}${row.phone ? kv(t("phone"), row.phone) : ""}</dl>

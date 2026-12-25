@@ -13,6 +13,8 @@ const zsw = O("zone", "Zona Suroeste", "o-usa", { id: "o-zsw" });
 const oak = O("church", "Oakland", "o-zsw", { id: "o-oak", city: "Oakland" });
 const lodi = O("church", "Lodi", "o-zsw", { id: "o-lodi", city: "Lodi" });
 const orgs = [intl, usa, zsw, oak, lodi];
+// practice only, "Encargado Nacional (El Salvador)": a country whose zones have no officers
+if (role === "natsv") orgs.push(O("national", "Administración Nacional El Salvador", intl.id, { id: "o-sv" }), O("zone", "Zona Central", "o-sv", { id: "o-zsv" }), O("church", "San Salvador", "o-zsv", { id: "o-ss", city: "San Salvador" }));
 for (const c of [oak, lodi]) for (const [n, s] of [["Sociedad Femenil", "femenil"], ["Sociedad Varonil", "varonil"], ["Sociedad Juvenil", "juvenil"], ["Sociedad Infantil", "infantil"]])
   orgs.push(O("society", n, c.id, { id: `s-${c.name.toLowerCase()}-${s}`, subtype: s }));
 const P = (church, first, last, extra = {}) => ({ id: extra.id || id("p"), church_id: church, first_name: first, last_name: last, sex: "M", birth_date: null, phone: null, email: null, status: "active", family_id: null, family_role: null, photo_path: null, ...extra });
@@ -21,6 +23,7 @@ const people = [
   P("o-oak", "Luis", "Castro", { id: "p-luis", birth_date: "2004-06-10" }), P("o-oak", "Marta", "Ríos", { id: "p-marta", sex: "F" }),
   P("o-lodi", "Pedro", "Gil", { id: "p-pedro" }), P("o-oak", "Daniel", "Pérez", { id: "p-dan" }),
 ];
+if (role === "natsv") people.push(P("o-ss", "Óscar", "Melgar", { id: "p-osc" }), P("o-ss", "René", "Aguilar", { id: "p-rene" }));
 const memberships = [{ person_id: "p-ana", organization_id: "s-oakland-juvenil" }, { person_id: "p-luis", organization_id: "s-oakland-juvenil" }, { person_id: "p-marta", organization_id: "s-oakland-femenil" }];
 const positions = [
   { id: "pos-1", person_id: "p-me", organization_id: "o-oak", title: "secretario" },
@@ -71,12 +74,13 @@ window.__MOCK = { orgs, people, memberships, positions, families, notifications,
   settings: { domains: [{ domain: "iddieua.org", active: true }, { domain: "iddioakland.org", active: true }, { domain: "iddisv.org", active: true }], admins: ["me@iddioakland.org", "superuser@iddioakland.org"] } };
 
 const desc = (root) => { const out = [root]; for (let i = 0; i < out.length; i++) orgs.filter((o) => o.parent_id === out[i]).forEach((o) => out.push(o.id)); return out; };
-const adminOrgs = { local: ["o-oak"], enc: ["o-oak"], zone: ["o-zsw"], master: ["o-int"], society: [], none: [], preacher: [] }[role];
+const adminOrgs = { local: ["o-oak"], enc: ["o-oak"], zone: ["o-zsw"], natsv: ["o-sv"], master: ["o-int"], society: [], none: [], preacher: [] }[role];
 const managed = new Set(adminOrgs.flatMap(desc));
 const myPositions = {
   local: [{ id: "pos-1", title: "secretario", organization_id: "o-oak", kind: "church", org_name: "Oakland" }],
   enc: [{ id: "pos-2", title: "encargado", organization_id: "o-oak", kind: "church", org_name: "Oakland" }],
   zone: [{ id: "pos-z", title: "secretario", organization_id: "o-zsw", kind: "zone", org_name: "Zona Suroeste" }],
+  natsv: [{ id: "pos-n", title: "encargado", organization_id: "o-sv", kind: "national", org_name: "Administración Nacional El Salvador" }],
   society: [{ id: "pos-3", title: "secretario", organization_id: "s-oakland-juvenil", kind: "society", org_name: "Sociedad Juvenil" }],
   master: [], none: [], preacher: [],
 }[role];
@@ -108,7 +112,7 @@ function query(table) {
 }
 
 const canAppoint = (org, title) => {
-  if (role === "master" || role === "zone") return true;
+  if (["master", "zone", "natsv"].includes(role)) return true;
   const o = orgs.find((x) => x.id === org);
   if (o.kind === "church" && ["encargado", "suplente"].includes(title)) return false;
   return role === "enc";
@@ -406,7 +410,7 @@ const RPC = {
   submit_feedback: (a) => { window.__MOCK.calls.push(["feedback", a]); feedback.push({ id: id("fb"), created_at: new Date().toISOString(), email: "me@iddioakland.org", person_name: "Salomón Hernández", org_name: "Oakland", kind: a.p_kind, subject: a.p_subject, message: a.p_message, page: a.p_page, status: "new" }); return ok("fb"); },
   feedback_inbox: () => role === "master" ? ok(feedback.length ? feedback : [{ id: "fb-1", created_at: new Date().toISOString(), email: "x@iddioakland.org", person_name: "Marta Ruiz", org_name: "Oakland", kind: "idea", subject: "Agregar fecha de boda", message: "Sería útil.", page: "#/personas/miembros", status: "new" }]) : err("Not allowed"),
   set_feedback_status: (a) => { window.__MOCK.calls.push(["fbstatus", a]); return ok(null); },
-  app_context: () => ok({ email: "me@iddioakland.org", is_master: role === "master", reads_feedback: role === "master", manages_access: ["local", "enc", "zone", "master"].includes(role), access: [], prefs: role === "enc" ? { language: "en", appearance: "dark", accent: "green" } : null, person: role === "master" || role === "none" ? null : { id: role === "society" ? "p-ana" : "p-me", first_name: role === "society" ? "Ana" : "Salomón", last_name: role === "society" ? "Morales" : "Hernández", sex: role === "society" ? "F" : "M", church_id: "o-oak" },
+  app_context: () => ok({ email: "me@iddioakland.org", is_master: role === "master", reads_feedback: role === "master", manages_access: ["local", "enc", "zone", "natsv", "master"].includes(role), no_zone_officers: ["o-zsv"], access: [], prefs: role === "enc" ? { language: "en", appearance: "dark", accent: "green" } : null, person: role === "master" || role === "none" ? null : { id: role === "society" ? "p-ana" : "p-me", first_name: role === "society" ? "Ana" : "Salomón", last_name: role === "society" ? "Morales" : "Hernández", sex: role === "society" ? "F" : "M", church_id: "o-oak" },
     positions: myPositions, admin_orgs: adminOrgs, society_orgs: role === "society" ? ["s-oakland-juvenil"] : [] }),
   org_tree: () => ok(role === "none" ? [] : orgs.map((o) => ({ ...o, managed: managed.has(o.id), readable: managed.has(o.id) }))),
   org_save: (a) => {
@@ -505,9 +509,11 @@ const RPC = {
 };
 // ---- Obreros (Release 2): registered obreros, Exaltación with tests, suspensions, documents, salidas and moves ----
 {
-  const zoneLead = ["zone", "master"].includes(role), now = () => new Date().toISOString();
+  const zoneLead = ["zone", "natsv", "master"].includes(role), now = () => new Date().toISOString();
   const ob = [{ person_id: "p-dan", rank: "ministro", since: "2001-03-10", status: "active" }, { person_id: "p-me", rank: "diacono", since: "2012-06-01", status: "active" },
     { person_id: "p-luis", rank: "ayuda", since: "2022-01-15", status: "active" }, { person_id: "p-pedro", rank: "ayuda", since: "2019-09-01", status: "active" }];
+  const noOff = (church) => church === "o-ss", stepOrg = (church) => (noOff(church) ? "o-sv" : "o-zsw"), isLocal = (church) => role === "master" || myPositions.some((p) => p.organization_id === church);
+  if (role === "natsv") ob.push({ person_id: "p-osc", rank: "ayuda", since: "2018-04-01", status: "active" }, { person_id: "p-rene", rank: "ministro", since: "2005-02-01", status: "active" });
   const obRanks = [{ person_id: "p-luis", rank: "ayuda", from_date: "2022-01-15", note: "Registro inicial" }];
   const QS = ["¿Cómo es su testimonio en la iglesia?", "¿Cumple fielmente sus asignaciones?", "¿Cómo trata a los hermanos?", "¿Recomienda esta promoción?"];
   const exams = [{ id: "ex-1", organization_id: "o-zsw", rank: "diacono", title: "Examen de Diácono · Zona Suroeste", instructions: "Preguntas orales; anote los puntos.", pass_pct: 70, active: true, updated_at: now(),
@@ -515,10 +521,14 @@ const RPC = {
   const promos = [{ id: "pr-1", person_id: "p-luis", church_id: "o-oak", from_rank: "ayuda", to_rank: "diacono", status: "visit", requested_at: now(), requested_name: "Salomón Hernández", reason: "Fiel en sus asignaciones por tres años.",
     visit_date: dAdd(0), review_notes: "Expediente completo.", feedback_code: "abc123practica", grade: null, feedback: [{ answers: QS.map((q, i) => ({ q, a: ["Muy bueno", "Sí, siempre", "Con respeto", "Sí"][i] })), at: now() }], signatures: [] },
     { id: "pr-2", person_id: "p-pedro", church_id: "o-lodi", from_rank: "ayuda", to_rank: "diacono", status: "requested", requested_at: now(), requested_name: "Ruth Medina", reason: null, signatures: [] }];
+  if (role === "natsv") { promos.push({ id: "pr-sv", person_id: "p-osc", church_id: "o-ss", from_rank: "ayuda", to_rank: "diacono", status: "visit", requested_at: now(), requested_name: "René Aguilar", reason: "Sirve con fidelidad.", visit_date: dAdd(0), feedback_code: "svpractica", feedback: [], signatures: [] });
+    exams.push({ ...exams[0], id: "ex-sv", organization_id: "o-sv", title: "Examen nacional de Diácono" }); }
   const certs = [], susp = [], obDocs = [{ id: "fd-1", person_id: "p-luis", church_id: "o-oak", name: "Credencial anterior.pdf", doc_type: "credencial", size_bytes: 120000, created_at: now() }];
   const sal = [{ id: "sl-1", person_id: "p-dan", church_id: "o-oak", kind: "viaje", from_date: dAdd(5), to_date: dAdd(12), destination: "Guadalajara, México", visiting: null, note: "Visita familiar", status: "pending" }];
   const moves = [{ id: "mv-1", person_id: "p-pedro", from_church: "o-lodi", to_church: "o-oak", reason: "Cambio de trabajo", status: "pending", requested_at: now(),
     steps: [{ level: "local", org: "o-lodi", status: "approved", by_name: "Ruth Medina" }, { level: "zone", org: "o-zsw", status: "pending" }, { level: "zone_new", org: "o-zsw", status: "pending" }] }];
+  const asks = [{ id: "ask-1", church_id: "o-oak", service_date: dAdd(9), service_time: "10:00:00", service_type: "sabado", min_rank: "ayuda", note: "Tema: Evangelismo", status: "open", requested_name: "Salomón Hernández", created_at: now() }];
+  if (role === "natsv") asks.push({ id: "ask-sv", church_id: "o-ss", service_date: dAdd(12), service_time: "10:00:00", service_type: "sabado", min_rank: null, note: null, status: "open", requested_name: "René Aguilar", created_at: now() });
   const sees = (church) => managed.has(church) || zoneLead;
   const inScope = (org, church) => desc(org).includes(church);
   const P = (id) => people.find((x) => x.id === id) || {};
@@ -535,14 +545,14 @@ const RPC = {
       return ok({ obrero: o, person: { id: a.p_person, name: name(a.p_person) }, ranks: obRanks.filter((r) => r.person_id === a.p_person).concat(o && !obRanks.some((r) => r.person_id === a.p_person) ? [{ rank: o.rank, from_date: o.since, note: "Registro inicial" }] : []),
         documents: obDocs.filter((d) => d.person_id === a.p_person).map((d) => ({ ...d, review_status: "pending" })), certificates: certs.filter((c) => c.person_id === a.p_person), promotions: [], salidas: [], moves: [] }); },
     churches_all: () => ok(orgs.filter((o) => o.kind === "church").map((o) => ({ id: o.id, name: o.name, zone: orgN(o.parent_id), country: "Estados Unidos" }))),
-    promotion_request: (a) => { window.__MOCK.calls.push(["promotion_request", a]); const o = ob.find((x) => x.person_id === a.p_person); if (!o) return err("This person is not registered as an obrero");
+    promotion_request: (a) => { window.__MOCK.calls.push(["promotion_request", a]); const o = ob.find((x) => x.person_id === a.p_person); if (!o) return err("This person is not registered as an obrero"); if (!isLocal(P(a.p_person).church_id)) return err("Only the local church requests an Exaltación");
       if (promos.some((p) => p.person_id === a.p_person && ["requested", "review", "visit"].includes(p.status))) return err("There is already a promotion in progress");
       const R = ["laico", "ayuda", "diacono", "ministro"]; promos.unshift({ id: id("pr"), person_id: a.p_person, church_id: P(a.p_person).church_id, from_rank: o.rank, to_rank: R[R.indexOf(o.rank) + 1], status: "requested", requested_at: now(), requested_name: name("p-me"), reason: a.p_reason, signatures: [] }); return ok("pr"); },
     promotions_list: (a) => ok(promos.filter((p) => inScope(a.p_org, p.church_id)).map((p) => ({ id: p.id, person_id: p.person_id, person: name(p.person_id), church: orgN(p.church_id), from_rank: p.from_rank, to_rank: p.to_rank,
       status: p.status, requested_at: p.requested_at, visit_date: p.visit_date || null, signed: p.signatures.map((s) => s.step), can_act: zoneLead }))),
     promotion_get: (a) => { const p = promos.find((x) => x.id === a.p_id); if (!p) return err("Not found");
-      return ok({ ...p, person: name(p.person_id), church: orgN(p.church_id), zone: "Zona Suroeste", can_act: zoneLead, can_grade: zoneLead, requested_by_name: p.requested_name,
-        feedback: zoneLead ? p.feedback || [] : null, exams: zoneLead ? exams.filter((e) => e.active && e.rank === p.to_rank).map((e) => ({ ...e, org_name: orgN(e.organization_id) })) : null,
+      return ok({ ...p, person: name(p.person_id), church: orgN(p.church_id), zone: noOff(p.church_id) ? "Zona Central" : "Zona Suroeste", step_level: noOff(p.church_id) ? "national" : "zone", can_act: zoneLead, can_grade: zoneLead, requested_by_name: p.requested_name,
+        feedback: zoneLead ? p.feedback || [] : null, exams: zoneLead ? exams.filter((e) => e.active && e.rank === p.to_rank && e.organization_id === stepOrg(p.church_id)).map((e) => ({ ...e, org_name: orgN(e.organization_id) })) : null,
         grade: p.grade || null, certificate: certs.find((c) => c.code === p.certificate_code) || null, file: RPC.obrero_file({ p_person: p.person_id }).data }); },
     promotion_step: (a) => { window.__MOCK.calls.push(["promotion_step", a]); const p = promos.find((x) => x.id === a.p_id); if (!zoneLead) return err("Not allowed");
       if (a.p_action === "review" && p.status === "requested") Object.assign(p, { status: "review", review_notes: a.p_notes });
@@ -557,13 +567,13 @@ const RPC = {
     promotion_sign: (a) => { window.__MOCK.calls.push(["promotion_sign", a]); const p = promos.find((x) => x.id === a.p_id); if (!zoneLead) return err("Not allowed");
       if (p.status !== "visit") return err("The visit must be done first"); if (!grade(p) || !grade(p).passed) return err("The test must be passed first");
       if (!a.p_sig || !a.p_sig.picture) return err("Sign first");
-      const step = p.signatures.some((s) => s.step === "zone_secretario") ? "zone_encargado" : "zone_secretario";
+      const nat = noOff(p.church_id), need = nat ? 1 : 2, step = nat ? "national" : p.signatures.some((s) => s.step === "zone_secretario") ? "zone_encargado" : "zone_secretario";
       if (p.signatures.some((s) => s.step === step)) return err("This step is already signed");
-      p.signatures.push({ step, name: role === "master" ? "Administrador" : name("p-me"), role: step === "zone_secretario" ? "Secretario de zona" : "Encargado de zona", method: a.p_sig.method, picture: a.p_sig.picture, at: now() });
-      let code = null, acta = null; if (p.signatures.length === 2) { code = "IDDI-" + Math.random().toString(36).slice(2, 8).toUpperCase(); acta = "ZSW-2026-" + String(promos.length).padStart(3, "0");
+      p.signatures.push({ step, name: role === "master" ? "Administrador" : name("p-me"), role: nat ? "Encargado Nacional" : step === "zone_secretario" ? "Secretario de zona" : "Encargado de zona", method: a.p_sig.method, picture: a.p_sig.picture, at: now() });
+      let code = null, acta = null; if (p.signatures.length === need) { code = "IDDI-" + Math.random().toString(36).slice(2, 8).toUpperCase(); acta = "ZSW-2026-" + String(promos.length).padStart(3, "0");
         Object.assign(p, { status: "approved", certificate_code: code, acta_number: acta, decided_at: now() }); ob.find((o) => o.person_id === p.person_id).rank = p.to_rank;
         certs.push({ code, person_id: p.person_id, title: "Exaltación a " + p.to_rank, issued_at: now(), kind: "promotion", file_id: null }); }
-      return ok({ step, approved: p.signatures.length === 2, code, acta }); },
+      return ok({ step, approved: p.signatures.length === need, code, acta }); },
     certificate_attach: (a) => { window.__MOCK.calls.push(["certificate_attach", a]); const c = certs.find((x) => x.code === a.p_code); if (!c) return err("Not found"); c.file_id = a.p_file; return ok(null); },
     certificate_verify: (a) => { const c = certs.find((x) => x.code === String(a.p_code).toUpperCase()); return ok(c ? { valid: true, title: c.title, person: name(c.person_id), issued_at: c.issued_at, kind: c.kind } : { valid: false, missing: true }); },
     exams_list: (a) => ok(exams.filter((e) => ancestorsOf(a.p_org).concat(desc(a.p_org)).includes(e.organization_id)).map((e) => ({ ...e, org_name: orgN(e.organization_id), org_kind: "zone",
@@ -586,6 +596,23 @@ const RPC = {
     salida_decide: (a) => { window.__MOCK.calls.push(["salida_decide", a]); const s = sal.find((x) => x.id === a.p_id); if (s.person_id === "p-me" && role !== "master") return err("Not allowed"); s.status = a.p_ok ? "approved" : "rejected"; return ok(null); },
     moves_list: (a) => ok(moves.filter((m) => m.steps.some((s) => desc(a.p_org).includes(s.org))).map((m) => ({ ...m, person: name(m.person_id), from_church: orgN(m.from_church), to_church: orgN(m.to_church),
       steps: m.steps.map((s) => ({ ...s, org_name: orgN(s.org) })), can_decide: m.status === "pending" && managed.has((m.steps.find((s) => s.status === "pending") || {}).org) }))),
+    preacher_requests_list: (a) => ok(asks.filter((r) => inScope(a.p_org, r.church_id)).map((r) => { const x = assignments.find((y) => y.id === r.assignment_id), gone = x && ["rechazado", "cancelado"].includes(x.status);
+      const st = r.status !== "assigned" ? r.status : gone ? "declined" : x.status === "confirmado" ? "confirmed" : "waiting", open = ["open", "declined"].includes(st);
+      return { ...r, church: orgN(r.church_id), status: st, preacher: x ? name(x.preacher_person) : null, preacher_church: x ? orgN(P(x.preacher_person).church_id) : null, answer_note: x ? x.answer_note : null,
+        approver: orgN(stepOrg(r.church_id)), can_decide: open && zoneLead, can_cancel: (open || st === "waiting" || st === "confirmed") && managed.has(r.church_id) }; })),
+    preacher_request_create: (a) => { const p = a.p; window.__MOCK.calls.push(["ask_create", p]); if (!managed.has(p.church_id)) return err("Not allowed"); if (!p.service_date || p.service_date < dAdd(0)) return err("Choose a date from today on");
+      if (asks.some((r) => r.church_id === p.church_id && r.service_date === p.service_date && r.service_type === p.service_type && r.status === "open")) return err("There is already a request for that service");
+      asks.push({ ...p, id: id("ask"), min_rank: p.min_rank || null, service_time: p.service_time || null, status: "open", requested_name: name("p-me"), created_at: now() }); return ok("ask"); },
+    preacher_request_candidates: (a) => { const r = asks.find((x) => x.id === a.p_id), R = ["laico", "ayuda", "diacono", "ministro"]; if (!zoneLead) return err("Not allowed");
+      return ok(ob.filter((o) => o.status === "active" && (!r.min_rank || R.indexOf(o.rank) >= R.indexOf(r.min_rank))).map((o) => { const c = P(o.person_id).church_id;
+        return { person_id: o.person_id, name: name(o.person_id), rank: o.rank, church: orgN(c), zone: orgN((orgs.find((x) => x.id === c) || {}).parent_id), country: "", near: stepOrg(c) === stepOrg(r.church_id) ? 0 : 2,
+          busy: assignments.filter((x) => x.preacher_person === o.person_id && x.service_date === r.service_date && ["pendiente", "confirmado"].includes(x.status)).map((x) => orgN(x.church_id)).join(", ") || null,
+          away: o.person_id === "p-dan" && r.id === "ask-1", upcoming: assignments.filter((x) => x.preacher_person === o.person_id && ["pendiente", "confirmado"].includes(x.status)).length }; })); },
+    preacher_request_assign: (a) => { window.__MOCK.calls.push(["ask_assign", a]); if (!zoneLead) return err("Not allowed"); const r = asks.find((x) => x.id === a.p_id), aid = id("pa");
+      assignments.push({ id: aid, church_id: r.church_id, service_date: r.service_date, service_time: r.service_time, service_type: r.service_type, preacher_person: a.p_person, status: "pendiente", note: r.note, requested_name: name("p-me") });
+      Object.assign(r, { status: "assigned", assignment_id: aid }); return ok(null); },
+    preacher_request_reject: (a) => { window.__MOCK.calls.push(["ask_reject", a]); if (!zoneLead) return err("Not allowed"); Object.assign(asks.find((x) => x.id === a.p_id), { status: "rejected", decision_note: a.p_note }); return ok(null); },
+    preacher_request_cancel: (a) => { window.__MOCK.calls.push(["ask_cancel", a]); const r = asks.find((x) => x.id === a.p_id); const x = assignments.find((y) => y.id === r.assignment_id); if (x) x.status = "cancelado"; Object.assign(r, { status: "cancelled", decision_note: a.p_reason }); return ok(null); },
     move_request: (a) => { window.__MOCK.calls.push(["move_request", a]); if (moves.some((m) => m.person_id === a.p_person && m.status === "pending")) return err("There is already a move in progress");
       moves.unshift({ id: id("mv"), person_id: a.p_person, from_church: P(a.p_person).church_id, to_church: a.p_to, reason: a.p_reason, status: "pending", requested_at: now(),
         steps: [{ level: "local", org: P(a.p_person).church_id, status: "approved", by_name: name("p-me") }, { level: "zone", org: "o-zsw", status: "pending" }] }); return ok("mv"); },

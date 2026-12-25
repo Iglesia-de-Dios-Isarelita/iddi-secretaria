@@ -27,6 +27,10 @@ export const app = {
   leadsAbove: () => app.isMaster() || app.orgs.some((o) => app.admin().has(o.id) && ["international", "national", "zone"].includes(o.kind)),
   // Encargado or Suplente of the chosen church.
   leadsChurch: (id = app.churchId) => (app.ctx.positions || []).some((p) => p.organization_id === id && ["encargado", "suplente"].includes(p.title)),
+  // Zones whose country has no zone officers (El Salvador): they only group churches; the national administration does their steps.
+  noOfficers: (id) => (app.ctx.no_zone_officers || []).includes(id),
+  // Secretario, Encargado or Suplente of this very church (or the Master Administrator): only they request an Exaltación.
+  isLocalOf: (id) => app.isMaster() || (app.ctx.positions || []).some((p) => p.organization_id === id && ["encargado", "suplente", "secretario"].includes(p.title)),
   canAppointBoard: () => app.leadsAbove() || app.leadsChurch(),
   // What kind of work this person does here; decides the menu and the Inicio.
   roles: () => {
@@ -52,12 +56,15 @@ export const app = {
   reloadOrgs: async () => { app.orgs = await api.orgTree(); app.byId = new Map(app.orgs.map((o) => [o.id, o])); },
 };
 
+// Pedir a Obrero: practice only until the preacher_requests part of migration 20261225060000 is applied live; then set to true.
+const ASK_LIVE = api.PRACTICE;
+
 // Release plan: what each menu group holds, and in which release its sub-sections arrive.
 const GROUPS = [
   { id: "inicio", key: "gHome", subs: [] },
   { id: "personas", key: "gPeople", subs: [["miembros", "sMembers", 1], ["sociedades", "sSocieties", 1], ["directiva", "sBoard", 1], ["traslados", "sTransfers", 1], ["directorio", "sDirectory", 1], ["estructura", "sStructure", 1]] },
   { id: "obreros", key: "gObreros", subs: [["directorio-obreros", "sObreroDir", 1], ["promociones", "sPromotions", 1], ["examenes", "sExams", 1], ["suspensiones", "sSuspensions", 1], ["documentos", "sDocuments", 1], ["salidas", "sSalidas", 1], ["encargados", "sEncargados", 1]] },
-  { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 1], ["predicaciones", "sSermons", 1], ["seguimiento", "sFollowup", 1], ["reuniones", "sMeetings", 1], ["actas", "sMinutes", 1], ["calendario", "sCalendar", 1], ["ceremonias", "sCeremonies", 1], ["pedir-obrero", "sAskObrero", 2]] },
+  { id: "cultos", key: "gServices", short: "gServicesShort", subs: [["cultos", "sServices", 1], ["predicaciones", "sSermons", 1], ["seguimiento", "sFollowup", 1], ["reuniones", "sMeetings", 1], ["actas", "sMinutes", 1], ["calendario", "sCalendar", 1], ["ceremonias", "sCeremonies", 1], ["pedir-obrero", "sAskObrero", ASK_LIVE ? 1 : 2]] },
   { id: "correspondencia", key: "gLetters", subs: [["circulares", "sCirculars", 1], ["biblioteca", "sLibrary", 1], ["literatura", "sLiterature", 1], ["cartas", "sLetters", 2]] },
   { id: "informes", key: "gReports", subs: [["historial", "sHistory", 1], ["estadisticas", "sStats", 1], ["tendencias", "sTrends", 1], ["portal", "sPortal", 5], ["comentarios", "sFeedback", 1]] },
   // reached from the profile menu, not the side menu
@@ -94,7 +101,7 @@ const VIEWS = {
   "correspondencia/biblioteca": () => import("./views/library.js"),
   "correspondencia/literatura": () => import("./views/literature.js"),
   "correspondencia/cartas": () => import("./views/waiting-obreros.js"),
-  "cultos/pedir-obrero": () => import("./views/waiting-obreros.js"),
+  "cultos/pedir-obrero": () => import(ASK_LIVE ? "./views/ask-obrero.js" : "./views/waiting-obreros.js"),
   "informes/historial": () => import("./views/history.js"),
   "ajustes/accesos": () => import("./views/access.js"),
   "ajustes/configuracion": () => import("./views/settings.js"),
@@ -179,7 +186,7 @@ function topTitle() {
   return `${p.title === "otro" ? p.custom_title : t("pos_" + p.title)} · ${p.org_name}`;
 }
 
-const PRACTICE_ROLES = [["local", "prLocal"], ["enc", "prEnc"], ["society", "prSociety"], ["zone", "prZone"], ["master", "prMaster"]];
+const PRACTICE_ROLES = [["local", "prLocal"], ["enc", "prEnc"], ["society", "prSociety"], ["zone", "prZone"], ["natsv", "prNatSv"], ["master", "prMaster"]];
 const svg = (d, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 export const ICON = {
   inicio: "M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M10 21v-6h4v6",
