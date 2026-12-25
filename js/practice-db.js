@@ -134,6 +134,7 @@ const t2 = (x) => ({ encargado: "Encargado", suplente: "Suplente", secretario: "
 const grants = [];
 // release 3: services, meetings, ceremonies
 const services = [], meetings = [], attendanceRows = [], meetingNotes = [], ceremonies = [], marriages = [];
+const chEvents = [{ id: "ce-1", church_id: "o-oak", event_date: "1987-01-01", date_precision: "year", kind: "fundacion", title: "Fundación de la iglesia (práctica)", body: "Datos de ejemplo: aquí va quién la fundó y dónde se reunían.", link: null, is_public: false, created_name: "Salomón Hernández" }];
 const isoD = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
 const dAdd = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoD(d); };
 if (window.__PRACTICE) {
@@ -292,6 +293,20 @@ const RPC = {
     const n = meetingNotes.find((r) => r.meeting_id === a.p_id && r.occurrence === a.p_occurrence); if (n) Object.assign(n, { visitors: a.p_visitors, notes: a.p_notes }); else meetingNotes.push({ meeting_id: a.p_id, occurrence: a.p_occurrence, visitors: a.p_visitors, notes: a.p_notes });
     return ok(null); },
   meeting_notes_get: (a) => ok(meetingNotes.find((r) => r.meeting_id === a.p_id && r.occurrence === a.p_occurrence) || null),
+  // Historia de la iglesia
+  church_timeline: (a) => { const c = a.p_church, edit = managed.has(c), byYear = (dates, kind, one, many) => Object.entries(dates.reduce((m, d) => ((m[d.slice(0, 4)] = (m[d.slice(0, 4)] || 0) + 1), m), {}))
+      .map(([y, n]) => ({ id: null, source: kind, event_date: `${y}-12-31`, date_precision: "year", kind, title: `${n} ${n === 1 ? one : many}`, body: null, link: null, is_public: false, created_name: null, can_edit: false }));
+    const rows = [...chEvents.filter((e) => e.church_id === c && !e.removed_at).map((e) => ({ ...e, source: "evento", can_edit: edit })),
+      ...positions.filter((x) => x.organization_id === c && ["encargado", "suplente"].includes(x.title)).map((x) => ({ id: x.id, source: "encargado", event_date: x.start_date || "2015-02-01", date_precision: "day", kind: "encargado",
+        title: name(x.person_id) + (x.title === "suplente" ? " · Suplente" : ""), body: null, link: null, is_public: false, created_name: null, can_edit: false })),
+      ...byYear(people.filter((x) => x.church_id === c && x.baptism_date).map((x) => x.baptism_date), "bautismos", "bautismo", "bautismos"),
+      ...byYear(marriages.filter((m) => m.church_id === c && !m.removed_at).map((m) => m.marriage_date), "matrimonios", "matrimonio", "matrimonios")];
+    return ok(rows.sort((x, y) => y.event_date.localeCompare(x.event_date))); },
+  church_event_save: (a) => { const p = a.p; window.__MOCK.calls.push(["church_event_save", p]); const c = p.id ? chEvents.find((e) => e.id === p.id).church_id : p.church_id;
+    if (!managed.has(c)) return err("Not allowed"); if (!p.title) return err("Enter the title"); if (p.link && !p.link.startsWith("https://")) return err("The link must start with https://");
+    const row = { church_id: c, event_date: p.event_date, date_precision: p.date_precision || "day", kind: p.kind || "otro", title: p.title, body: p.body || null, link: p.link || null, is_public: !!p.is_public };
+    if (p.id) Object.assign(chEvents.find((e) => e.id === p.id), row); else chEvents.push({ ...row, id: id("ce"), created_name: name("p-me") }); return ok("ce"); },
+  church_event_remove: (a) => { window.__MOCK.calls.push(["church_event_remove", a]); if (!a.p_reason) return err("Enter the reason"); chEvents.find((e) => e.id === a.p_id).removed_at = new Date().toISOString(); return ok(null); },
   ceremonies_list: (a) => { const sc = new Set(desc(a.p_org)); return ok(ceremonies.filter((c) => sc.has(c.church_id) && (!a.p_year || +c.ceremony_date.slice(0, 4) === a.p_year)).sort((x, y) => y.ceremony_date.localeCompare(x.ceremony_date))
     .map((c) => ({ ...c, person: name(c.person_id), church: (orgs.find((o) => o.id === c.church_id) || {}).name }))); },
   ceremony_save: (a) => { const p = a.p; window.__MOCK.calls.push(["ceremony", p]); const per = people.find((x) => x.id === p.person_id); if (!per || !managed.has(per.church_id)) return err("Not allowed");
@@ -535,6 +550,10 @@ const RPC = {
   if (role === "natsv") asks.push({ id: "ask-sv", church_id: "o-ss", service_date: dAdd(12), service_time: "10:00:00", service_type: "sabado", min_rank: null, note: null, status: "open", requested_name: "René Aguilar", created_at: now() });
   const sees = (church) => managed.has(church) || zoneLead;
   const inScope = (org, church) => desc(org).includes(church);
+  const dAddFrom = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return isoD(d); };
+  const hol = [{ id: "hol-1", organization_id: "o-usa", name: "Fiesta (práctica)", start_date: dAdd(45), end_date: dAdd(51), opens_days: 90, note: "Fechas de práctica: la administración nacional pone las reales.", active: true },
+    { id: "hol-2", organization_id: "o-usa", name: "Segunda fiesta (práctica)", start_date: dAdd(160), end_date: dAdd(161), opens_days: 90, note: null, active: true }];
+  window.__MOCK.holidays = hol;
   const P = (id) => people.find((x) => x.id === id) || {};
   const grade = (pr) => pr.grade;
   window.__MOCK.obreros = { ob, promos, exams, certs, susp, sal, moves };
@@ -617,6 +636,28 @@ const RPC = {
       Object.assign(r, { status: "assigned", assignment_id: aid }); return ok(null); },
     preacher_request_reject: (a) => { window.__MOCK.calls.push(["ask_reject", a]); if (!zoneLead) return err("Not allowed"); Object.assign(asks.find((x) => x.id === a.p_id), { status: "rejected", decision_note: a.p_note }); return ok(null); },
     preacher_request_cancel: (a) => { window.__MOCK.calls.push(["ask_cancel", a]); const r = asks.find((x) => x.id === a.p_id); const x = assignments.find((y) => y.id === r.assignment_id); if (x) x.status = "cancelado"; Object.assign(r, { status: "cancelled", decision_note: a.p_reason }); return ok(null); },
+    // Fiestas: the national level sets them; the board opens 90 days before
+    holidays_list: (a) => ok(hol.filter((h) => desc(a.p_org).length && (h.active || managed.has(h.organization_id))).map((h) => { const opens = dAddFrom(h.start_date, -h.opens_days);
+      const mine = asks.filter((r) => r.holiday_id === h.id && inScope(a.p_org, r.church_id) && ["open", "assigned"].includes(r.status));
+      return { ...h, country: orgN(h.organization_id), opens_on: opens, is_open: dAdd(0) >= opens, days_left: Math.round((new Date(h.start_date) - new Date(dAdd(0))) / 864e5), can_edit: managed.has(h.organization_id),
+        asked: mine.length, booked: mine.filter((r) => r.status === "assigned").length }; })),
+    holiday_save: (a) => { const p = a.p; window.__MOCK.calls.push(["holiday_save", p]); if (!managed.has(p.organization_id)) return err("Not allowed");
+      if (!p.name) return err("Enter the name"); if (!p.start_date || !p.end_date || p.end_date < p.start_date) return err("Check the dates");
+      if ((new Date(p.end_date) - new Date(p.start_date)) / 864e5 > 21) return err("A holiday lasts at most three weeks");
+      const row = { organization_id: p.organization_id, name: p.name, start_date: p.start_date, end_date: p.end_date, opens_days: Number(p.opens_days) || 90, note: p.note || null, active: p.active !== false };
+      if (p.id) Object.assign(hol.find((h) => h.id === p.id), row); else hol.push({ ...row, id: id("hol") }); return ok("hol"); },
+    holiday_board: (a) => { const h = hol.find((x) => x.id === a.p_holiday); if (dAdd(0) < dAddFrom(h.start_date, -h.opens_days) && !managed.has(h.organization_id)) return err("The board opens later");
+      const days = []; for (let d = h.start_date; d <= h.end_date; d = dAddFrom(d, 1)) days.push(d);
+      return ok(ob.filter((o) => o.status === "active" && P(o.person_id).church_id && !["o-ss"].includes(P(o.person_id).church_id)).map((o) => { const c = P(o.person_id).church_id;
+        const cells = days.map((d) => { const x = assignments.find((y) => y.preacher_person === o.person_id && y.service_date === d && ["pendiente", "confirmado"].includes(y.status));
+          const away = o.person_id === "p-dan" && d === days[1];
+          return { day: d, state: away ? "away" : x ? "taken" : "free", at: x ? orgN(x.church_id) : null }; });
+        return { person_id: o.person_id, name: name(o.person_id), rank: o.rank, church: orgN(c), zone: orgN((orgs.find((x) => x.id === c) || {}).parent_id), near: 0, days: cells, free_days: cells.filter((x) => x.state === "free").length }; })); },
+    holiday_request: (a) => { const p = a.p; window.__MOCK.calls.push(["holiday_request", p]); const h = hol.find((x) => x.id === p.holiday_id);
+      if (!h) return err("Choose the holiday"); if (p.service_date < h.start_date || p.service_date > h.end_date) return err("Choose a day of the holiday"); if (!managed.has(p.church_id)) return err("Not allowed");
+      const note = [h.name, p.preferred_person ? "Prefieren a " + name(p.preferred_person) : null, p.note || null].filter(Boolean).join(" · ");
+      asks.push({ id: id("ask"), church_id: p.church_id, service_date: p.service_date, service_time: p.service_time || null, service_type: "especial", min_rank: null, note, status: "open", holiday_id: h.id, requested_name: name("p-me"), created_at: now() });
+      return ok("ask"); },
     move_request: (a) => { window.__MOCK.calls.push(["move_request", a]); if (moves.some((m) => m.person_id === a.p_person && m.status === "pending")) return err("There is already a move in progress");
       moves.unshift({ id: id("mv"), person_id: a.p_person, from_church: P(a.p_person).church_id, to_church: a.p_to, reason: a.p_reason, status: "pending", requested_at: now(),
         steps: [{ level: "local", org: P(a.p_person).church_id, status: "approved", by_name: name("p-me") }, { level: "zone", org: "o-zsw", status: "pending" }] }); return ok("mv"); },

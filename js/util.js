@@ -102,6 +102,8 @@ export function friendlyError(err, tr) {
     ["Only active members can be transferred", "errOnlyActive"], ["Choose the church that receives the member", "errChooseDest"], ["already has a transfer waiting", "errTransferOpen"],
     ["agreements already fulfilled or repealed", "errMinuteAgreements"],
     ["This country has no zone officers", "errNoZoneLevel"], ["Use a church email", "errChurchEmail"],
+    ["A holiday lasts at most three weeks", "errHolidayLong"], ["The board opens later", "errBoardLater"], ["Choose a day of the holiday", "errHolidayDay"],
+    ["Choose the holiday", "errHolidayDay"], ["Enter the title", "errTitle"],
     ["Say why", "errReason"],
     ["Not allowed", "errNotAllowed"],
   ];

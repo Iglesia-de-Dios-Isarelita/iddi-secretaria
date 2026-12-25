@@ -553,6 +553,50 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("an Encargado can give Soporte IT local", await page.isVisible("dialog input[name=role][value=it]"));
   check("access screen: no errors", !errors.length, errors.join(" | ")); }
 
+// 22 Fiestas: the national level sets holidays; 90 days before, churches see who is free and ask; Inicio shows a line
+{ const { page, errors } = await open("practica=1&role=enc", "#/inicio"); await page.waitForSelector(".hb-banner");
+  check("Inicio shows the open holiday board", (await page.textContent(".hb-banner")).includes("Fiesta (práctica)"));
+  await page.click(".hb-banner a"); await page.waitForSelector("table.hb tbody tr");
+  check("board: one row per obrero, one column per day", (await page.locator("table.hb tbody tr").count()) === 4 && (await page.locator("table.hb thead .hb-day").count()) === 7);
+  check("board shows a day away", (await page.locator("table.hb td.away").count()) === 1);
+  check("a church cannot add holidays", !(await page.locator("#h-new").count()));
+  await page.click('[data-h="hol-2"]'); await page.waitForSelector("#h-body .note");
+  check("a holiday more than 90 days away is not open yet", !(await page.locator("table.hb").count()) && /\d{4}/.test(await page.textContent("#h-body .note")));
+  await page.click('[data-h="hol-1"]'); await page.waitForSelector("table.hb tbody tr");
+  await page.locator("table.hb tbody tr").nth(2).locator("td.free button").first().click(); await page.waitForSelector("dialog[open] #ha-f");
+  await page.fill("dialog textarea[name=note]", "Para el culto de la tarde"); await page.click("dialog #ha-f [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  const req = (await calls(page, "holiday_request"))[0] || {};
+  check("asked for that obrero that day", req.preferred_person === "p-luis" && req.holiday_id === "hol-1" && !!req.service_date);
+  await page.check("#hb-free"); check("filter: only with free days", (await page.locator("table.hb tbody tr").count()) === 4);
+  check("holidays: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=master", "#/cultos/fiestas"); await page.waitForSelector("#h-new");
+  await page.click("#h-new"); await page.waitForSelector("dialog[open] #he-f");
+  await page.fill("dialog input[name=name]", "Fiesta larga"); await page.fill("dialog input[name=from]", "2027-04-01"); await page.fill("dialog input[name=to]", "2027-05-10");
+  await page.click("dialog #he-f [type=submit]"); await page.waitForSelector("dialog #err:not([hidden])");
+  check("a holiday lasts at most three weeks", (await page.textContent("dialog #err")).includes("tres semanas"));
+  await page.fill("dialog input[name=to]", "2027-04-08"); await page.click("dialog #he-f [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("the national level adds a holiday", (await calls(page, "holiday_save")).some((c) => c.name === "Fiesta larga" && c.organization_id && Number(c.opens_days) === 90));
+  check("national holidays: no errors", !errors.length, errors.join(" | ")); }
+
+// 23 Historia de la iglesia: events people add plus automatic milestones
+{ const { page, errors } = await open("practica=1&role=enc", "#/informes/historia-iglesia"); await page.waitForSelector(".tl-item");
+  const txt = await page.textContent("#view");
+  check("timeline shows the founding and each Encargado", txt.includes("Fundación de la iglesia") && txt.includes("Daniel Pérez"));
+  await page.click("#ch-new"); await page.waitForSelector("dialog[open] #ch-f");
+  await page.fill("dialog input[name=title]", "Primer edificio propio"); await page.fill("dialog input[name=date]", "1995-01-01"); await page.selectOption("dialog select[name=prec]", "year");
+  await page.selectOption("dialog select[name=kind]", "edificio"); await page.fill("dialog input[name=link]", "http://inseguro.com");
+  await page.click("dialog #ch-f [type=submit]"); await page.waitForSelector("dialog #err:not([hidden])");
+  check("photo links must be https", (await page.textContent("dialog #err")).includes("https"));
+  await page.fill("dialog input[name=link]", "https://drive.google.com/drive/folders/abc"); await page.click("dialog #ch-f [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("event added with year-only date", (await calls(page, "church_event_save")).some((c) => c.title === "Primer edificio propio" && c.date_precision === "year" && c.kind === "edificio"));
+  await page.waitForFunction(() => document.querySelector("#view").textContent.includes("Primer edificio propio"));
+  await page.click('[data-k="auto"]'); await page.waitForFunction(() => !document.querySelector("#view").textContent.includes("Primer edificio propio"));
+  check("filter: automatic milestones only", !(await page.locator(".tl-item.evento").count()));
+  check("church history: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=zone", "#/informes/historia-iglesia"); await page.waitForSelector("#view .card");
+  check("the zone picks a church to read", await page.locator("#ch-church").count() === 1);
+  check("zone history: no errors", !errors.length, errors.join(" | ")); }
+
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);

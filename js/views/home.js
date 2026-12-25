@@ -95,6 +95,7 @@ async function regionHome(view, app, regions) {
           <td class="num">${c.avg_att ?? "—"}${trend(c)}</td><td class="num">${c.circ_pending || "—"}</td><td>${c.vacant.length ? vacName(c) : "—"}</td></tr>`)}</tbody></table></div>` : empty(t("noChurchesHere"))}
     </section>`);
   wireMode(view, app);
+  holidayLine(view, region);
   const sel = $("#region", view); if (sel) sel.addEventListener("change", () => { store(REGION_KEY, sel.value); render(view, app); });
   const go = (id) => { store(MODE_KEY, "church"); app.setChurch(id); };
   $$("[data-go]", view).forEach((el) => { el.addEventListener("click", () => go(el.dataset.go)); if (el.tagName === "TR") el.addEventListener("keydown", (e) => { if (e.key === "Enter") go(el.dataset.go); }); });
@@ -166,4 +167,8 @@ export async function render(view, app) {
         <a class="btn ghost" href="#/informes/historial">${t("seeHistory")}</a></div>
     </section>`);
   if (regions.length) wireMode(view, app);
+  if (canEdit) holidayLine(view, churchId);
 }
+
+// a holiday board that is open shows a line on Inicio (Cultos › Fiestas)
+const holidayLine = (view, org) => import("./holidays.js").then((m) => m.banner(view, org)).catch(() => {});

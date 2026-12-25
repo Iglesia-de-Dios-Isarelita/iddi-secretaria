@@ -478,3 +478,29 @@ input[type=file]::file-selector-button:hover{background:color-mix(in srgb,var(--
 .answer{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:6px}.answer:first-child{border-top:0}
 .answer p{margin:0}.answer .q{color:var(--muted);font-size:0.8125rem}
 .steps-line{display:flex;flex-wrap:wrap;gap:6px}
+
+/* Fiestas: availability board */
+.chip.on{background:var(--blue);color:var(--on-blue)}
+button.chip{border:0;font:inherit}
+table.hb th[scope=row]{position:sticky;left:0;background:var(--surface);z-index:1;min-width:180px}
+table.hb .hb-day{text-align:center;white-space:nowrap}
+.hb-cell{text-align:center;font-size:0.75rem;font-weight:600;padding:6px 4px;min-width:64px}
+.hb-cell.free{background:var(--ok-bg);color:var(--ok)}.hb-cell.taken{background:var(--line);color:var(--muted)}.hb-cell.away{background:var(--warn-bg);color:var(--warn)}
+.hb-cell button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;min-height:36px;width:100%;border-radius:8px}
+.hb-cell button:hover,.hb-cell button:focus-visible{background:var(--ok);color:var(--surface);outline:none}
+.hb-key{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:middle;margin:0 4px 0 10px}
+.hb-key.free{background:var(--ok-bg);border:1px solid var(--ok)}.hb-key.taken{background:var(--line)}.hb-key.away{background:var(--warn-bg);border:1px solid var(--warn)}
+.hb-banner a{color:inherit;text-decoration:none;padding:4px 0;gap:10px}
+.hb-banner a + a{border-top:1px solid var(--line);margin-top:8px;padding-top:12px}
+
+/* Historia de la iglesia: timeline */
+.tl{list-style:none;margin:0;padding:0 0 0 6px;border-left:2px solid var(--line)}
+.tl-item{display:flex;gap:12px;align-items:flex-start;padding:10px 0 10px 4px;position:relative}
+.tl-item p{margin:0}
+.tl-dot{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;margin-left:-20px;background:var(--blue-soft);color:var(--blue-ink);font-size:0.875rem}
+.tl-item:not(.evento) .tl-dot{background:var(--line);color:var(--muted)}
+.tl-body{white-space:pre-line}
+.tl-year{margin:16px 0 4px;font-size:1rem}
+table.hb th[scope=row]{font-size:0.875rem;color:var(--ink);font-weight:400}
+table.hb th[scope=row] .who{display:flex;flex-direction:column;gap:2px}
+table.hb th[scope=row] small{color:var(--muted);font-size:0.75rem}
