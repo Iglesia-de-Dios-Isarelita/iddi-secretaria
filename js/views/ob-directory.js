@@ -41,7 +41,7 @@ function complete(p, done) {
     ${field(t("obSinceRank"), rank ? html`<input type="date" name="since" max="${todayISO()}">` : html`<input type="date" name="since" max="${todayISO()}" required>`)}
     ${rank ? html`<p class="muted small">${t("obSinceLater")}</p>` : ""}
     <p class="error-box" role="alert" hidden></p>
-    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`);
+    <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`);
   const f = $("#ob-comp", m.el), err = $(".error-box", f);
   f.addEventListener("submit", async (e) => { e.preventDefault(); err.hidden = true;
     try { if (rank) await api.obreroSave(p.person_id, f.rank.value, f.since.value, ""); else await api.obreroSinceSet(p.person_id, f.since.value); m.close(); toast(t("obCompleted")); done(); }
@@ -60,7 +60,7 @@ async function register(app, done) {
     <p class="muted small">${t("obSinceLater")}</p>
     ${field(t("obNotes"), html`<textarea name="notes" rows="2" maxlength="500"></textarea>`)}
     <p class="error-box" role="alert" hidden></p>
-    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`);
+    <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`);
   const f = $("#ob-reg", m.el), err = $(".error-box", f);
   const load = async () => { const list = await api.obreroCandidates(church);
     setHTML(f.person, list.length ? options(list.map((p) => [p.person_id, p.name]), "", t("obPickPerson")) : options([], "", t("obNoCandidates"))); };
@@ -100,17 +100,22 @@ async function openFile(app, row, done) {
   const sp = $("#f-susp", m.el); if (sp) sp.addEventListener("click", () => { m.close(); proposeSuspension(app, row, done); });
 }
 
+// ready-made reasons: the church ticks the ones that apply and may add its own words; all are sent as one text
+const REASONS = ["exR1", "exR2", "exR3", "exR4", "exR5", "exR6", "exR7", "exR8"];
 export function askExaltacion(app, row, done) {
   const next = RANKS[RANKS.indexOf(row.rank) + 1];
   const m = modal(t("exNew"), html`<form class="stack" id="ex-ask">
     <p class="muted small">${t("exNewHelp")}</p>
     <dl class="kvs">${kv(t("name"), row.name)}${kv(t("exFrom"), rankLabel(row.rank))}${kv(t("exTo"), rankLabel(next))}</dl>
-    ${field(t("exReason"), html`<textarea name="reason" rows="3" maxlength="1000"></textarea>`)}
+    <fieldset class="presets"><legend>${t("exReason")}</legend><p class="muted small">${t("exReasonHelp")}</p>
+      ${REASONS.map((k) => html`<label class="check"><input type="checkbox" name="preset" value="${k}"> ${t(k)}</label>`)}</fieldset>
+    ${field(t("exReasonMore"), html`<textarea name="reason" rows="2" maxlength="500"></textarea>`)}
     <p class="error-box" role="alert" hidden></p>
-    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("exNew")}</button></div></form>`);
+    <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("exNew")}</button></div></form>`);
   const f = $("#ex-ask", m.el), err = $(".error-box", f);
   f.addEventListener("submit", async (e) => { e.preventDefault();
-    try { await api.promotionRequest(row.person_id, f.reason.value); m.close(); toast(t("exSent")); done(); }
+    const why = [...$$("[name=preset]:checked", f).map((c) => t(c.value)), f.reason.value.trim()].filter(Boolean).join(" · ");
+    try { await api.promotionRequest(row.person_id, why); m.close(); toast(t("exSent")); done(); }
     catch (x) { err.textContent = friendlyError(x, t); err.hidden = false; } });
 }
 
@@ -121,7 +126,7 @@ async function askMove(app, row, done) {
     ${field(t("mvTo"), html`<select name="to" required>${options(churches.map((c) => [c.id, `${c.name} · ${c.zone || ""}`]), "", t("mvTo"))}</select>`)}
     ${field(t("mvReason"), html`<textarea name="reason" rows="2" maxlength="500"></textarea>`)}
     <p class="error-box" role="alert" hidden></p>
-    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("mvNew")}</button></div></form>`);
+    <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("mvNew")}</button></div></form>`);
   const f = $("#mv-ask", m.el), err = $(".error-box", f);
   f.addEventListener("submit", async (e) => { e.preventDefault();
     try { await api.moveRequest(row.person_id, f.to.value, f.reason.value); m.close(); toast(t("mvSent")); done(); }
@@ -139,7 +144,7 @@ export function proposeSuspension(app, row, done) {
     ${field(t("spAudience"), html`<select name="aud">${options([["local_leaders", t("spAudLeaders")], ["all_obreros", t("spAudAll")]], "local_leaders")}</select>`)}
     ${oneSignature ? html`<p class="note">${t("spNow")}</p>` : ""}
     <p class="error-box" role="alert" hidden></p>
-    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("sigSign")}</button></div></form>`);
+    <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("sigSign")}</button></div></form>`);
   const f = $("#sp-new", m.el), err = $(".error-box", f);
   f.addEventListener("submit", async (e) => { e.preventDefault(); err.hidden = true;
     if (!f.reason.value.trim()) { err.textContent = t("errReason"); err.hidden = false; return; }

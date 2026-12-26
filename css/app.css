@@ -510,3 +510,6 @@ table.hb th[scope=row] small{color:var(--muted);font-size:0.75rem}
 .push-offer p{margin:6px 0 12px;font-size:.875rem;color:var(--muted)}
 .push-offer .row{display:flex;justify-content:flex-end;gap:8px}
 @media(max-width:900px){.push-offer{bottom:calc(96px + env(safe-area-inset-bottom))}}
+
+.presets{border:0;margin:0;padding:0;display:grid;gap:10px}.presets legend{padding:0;font-weight:600;font-size:.875rem}.presets p{margin:0}
+.badge[hidden],.dot-badge[hidden]{display:none}

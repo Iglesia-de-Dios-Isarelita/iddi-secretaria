@@ -29,7 +29,7 @@ export async function render(view, app) {
     try { await call(r.id, true, null, sig); toast(t("spDone")); again(); } catch (x) { toast(friendlyError(x, t), "bad"); } }));
   const no = (attr, call) => $$(`[data-${attr}]`, view).forEach((b) => b.addEventListener("click", () => {
     const m = modal(t("slReject"), html`<form class="stack" id="sn">${field(t("exRejectWhy").split(" (")[0], html`<textarea name="n" rows="3" required maxlength="1000"></textarea>`)}
-      <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("slReject")}</button></div></form>`);
+      <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("slReject")}</button></div></form>`);
     $("#sn", m.el).addEventListener("submit", async (e) => { e.preventDefault(); try { await call(b.dataset[attr], false, e.target.n.value, null); m.close(); toast(t("spDone")); again(); } catch (x) { toast(friendlyError(x, t), "bad"); } });
   }));
   yes("syes", sal, "slDoc", api.salidaDecide); no("sno", api.salidaDecide);

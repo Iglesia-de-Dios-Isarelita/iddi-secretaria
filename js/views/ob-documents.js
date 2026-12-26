@@ -19,7 +19,7 @@ export async function render(view, app) {
   $$("[data-yes]", view).forEach((b) => b.addEventListener("click", async () => { try { await api.documentReview(b.dataset.yes, true, null); toast(t("dcApproved")); again(); } catch (x) { toast(friendlyError(x, t), "bad"); } }));
   $$("[data-no]", view).forEach((b) => b.addEventListener("click", () => {
     const m = modal(t("dcReject"), html`<form class="stack" id="dn">${field(t("exRejectWhy").split(" (")[0], html`<textarea name="n" rows="3" required maxlength="1000"></textarea>`)}
-      <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("dcReject")}</button></div></form>`);
+      <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("dcReject")}</button></div></form>`);
     $("#dn", m.el).addEventListener("submit", async (e) => { e.preventDefault(); try { await api.documentReview(b.dataset.no, false, e.target.n.value); m.close(); toast(t("dcRejected")); again(); } catch (x) { toast(friendlyError(x, t), "bad"); } });
   }));
 }

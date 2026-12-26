@@ -33,14 +33,14 @@ export async function render(view, app) {
   const nb = $("#sp-new", view); if (nb) nb.addEventListener("click", async () => {
     const list = (await api.obrerosList(scope)).filter((o) => o.status === "active");
     const m = modal(t("spNew"), html`<form class="stack" id="sp-pick">${field(t("obChooseObrero"), html`<select name="p" required>${options(list.map((o) => [o.person_id, `${o.name} · ${o.church}`]), "", t("obChooseObrero"))}</select>`)}
-      <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("next")}</button></div></form>`);
+      <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("next")}</button></div></form>`);
     $("#sp-pick", m.el).addEventListener("submit", (e) => { e.preventDefault(); const o = list.find((x) => x.person_id === e.target.p.value); if (!o) return; m.close(); proposeSuspension(app, o, again); });
   });
   $$("[data-yes]", view).forEach((b) => b.addEventListener("click", async () => { const s = find(b.dataset.yes);
     const sig = await sign(app, t("spDoc", { name: s.person })); if (!sig) return;
     try { await api.suspensionDecide(s.id, true, null, sig); toast(t("spDone")); again(); } catch (x) { toast(friendlyError(x, t), "bad"); } }));
   const withNote = (id, title, required, go) => { const m = modal(title, html`<form class="stack" id="nt">${field(required ? t("exRejectWhy") : t("spFinishNote"), html`<textarea name="n" rows="3" maxlength="1000" ${required ? "required" : ""}></textarea>`)}
-    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${title}</button></div></form>`);
+    <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${title}</button></div></form>`);
     $("#nt", m.el).addEventListener("submit", async (e) => { e.preventDefault(); try { await go(e.target.n.value); m.close(); toast(t("spDone")); again(); } catch (x) { toast(friendlyError(x, t), "bad"); } }); };
   $$("[data-no]", view).forEach((b) => b.addEventListener("click", () => withNote(b.dataset.no, t("spReject"), true, (n) => api.suspensionDecide(b.dataset.no, false, n, null))));
   $$("[data-end]", view).forEach((b) => b.addEventListener("click", () => withNote(b.dataset.end, t("spFinish"), false, (n) => api.suspensionEnd(b.dataset.end, n))));

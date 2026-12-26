@@ -39,7 +39,7 @@ function editor(app, ex, done) {
     <div class="row between"><button type="button" class="soft" id="tb-add">${t("tbAddQ")}</button><strong id="tb-sum"></strong></div>
     <label class="check"><input type="checkbox" name="active" ${ex && !ex.active ? "" : "checked"}><span>${t("tbActive")}</span></label>
     <p class="error-box" role="alert" hidden></p>
-    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`, { wide: true });
+    <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`, { wide: true });
   const f = $("#tb-f", m.el), box = $("#tb-qs", f), err = $(".error-box", f);
   const read = () => $$(".q-edit", box).forEach((r, i) => { qs[i] = { text: $("textarea", r).value, points: Number($("input", r).value) }; });
   const sum = () => { $("#tb-sum", f).textContent = t("tbMax", { n: qs.reduce((a, q) => a + (Number(q.points) || 0), 0) }); };

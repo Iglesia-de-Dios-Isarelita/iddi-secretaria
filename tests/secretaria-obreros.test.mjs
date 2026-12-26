@@ -63,8 +63,9 @@ const gone = (page) => page.waitForFunction(() => !document.querySelector("dialo
   check("local sees only Oakland requests", (await page.locator("#view .list li").count()) === 1);
   await page.click("#ex-new"); await page.waitForSelector("dialog #ex-pick"); await page.selectOption("dialog select[name=p]", "p-me"); await page.click("dialog #ex-pick button.primary");
   await page.waitForSelector("dialog #ex-ask"); check("request shows the next rank", (await page.textContent("dialog[open]")).includes("Ministro"));
+  await page.check("dialog [name=preset][value=exR1]"); await page.check("dialog [name=preset][value=exR5]");
   await page.fill("dialog textarea[name=reason]", "Fiel y preparado"); await page.click("dialog #ex-ask button.primary"); await gone(page);
-  check("Exaltación requested", (await calls(page, "promotion_request")).some((c) => c.p_person === "p-me" && c.p_reason === "Fiel y preparado"));
+  check("Exaltación requested", (await calls(page, "promotion_request")).some((c) => c.p_person === "p-me" && c.p_reason === "Cumple fielmente con sus asignaciones · Su familia lo apoya en el ministerio · Fiel y preparado"));
   await page.locator('#view a[href="#/obreros/promociones/pr-1"]').click(); await page.waitForSelector(".ex-steps");
   check("local detail: zone-only note, no grading, no QR", (await page.textContent("#view")).includes("La zona de la iglesia") && !(await page.locator("#f-grade").count()) && !(await page.locator(".qr-box").count()));
   // documents and salidas

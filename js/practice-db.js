@@ -206,6 +206,17 @@ if (window.__PRACTICE) {
     { id: "fu-2", church_id: "o-oak", society_id: "s-oakland-infantil", kind: "visita", visitor_id: "vi-2", status: "contactado", note: "Llamamos a su mamá", created_at: new Date(Date.now() - 3 * 864e5).toISOString() });
   const last = services.filter((x) => x.church_id === "o-oak").sort((x, y) => y.service_date.localeCompare(x.service_date))[1];
   if (last) { roll[last.id] = people.filter((p) => p.church_id === "o-oak").slice(0, 30).map((p) => p.id); rollTaken[last.id] = { present: roll[last.id].length, visitors: 2 }; svVisitors[last.id] = ["vi-1", "vi-2"]; }
+  // the Sociedad Juvenil example: three of its own services, one roll call still to take, visitors to follow up
+  if (role === "society") {
+    const sat = (k) => dAdd(-((new Date().getDay() + 1) % 7) - 7 * k);
+    [["Jóvenes con propósito", "evangelismo", 4, 5, 2], ["La parábola de los talentos", "parabolas", 3, 5, 1], ["Daniel y sus amigos", "profetico", 4, 4, 0]].forEach(([title, topic, m, w, v], k) =>
+      services.push({ ...last, id: "sv-j" + k, society_id: "s-oakland-juvenil", service_date: sat(k), service_time: "16:00:00", title, topic, men: 0, women: 0, youth: m + w, children: 0, visitors: v }));
+    const mine = memberships.filter((x) => x.organization_id === "s-oakland-juvenil").map((x) => x.person_id);
+    [1, 2].forEach((k) => { roll["sv-j" + k] = mine.slice(0, 8 - k); rollTaken["sv-j" + k] = { present: 8 - k, visitors: 2 - k }; });
+    visitors.push({ ...visitors[0], id: "vi-j1", first_name: "Kevin", last_name: "Portillo", age: 19 }, { ...visitors[0], id: "vi-j2", first_name: "Emily", last_name: "Rosales", age: 17, sex: "F" });
+    followups.push({ id: "fu-j1", church_id: "o-oak", society_id: "s-oakland-juvenil", kind: "visita", visitor_id: "vi-j1", status: "pendiente", created_at: new Date(Date.now() - 8 * 864e5).toISOString() },
+      { id: "fu-j2", church_id: "o-oak", society_id: "s-oakland-juvenil", kind: "visita", visitor_id: "vi-j2", status: "contactado", note: "Quiere venir al ensayo del coro", created_at: new Date(Date.now() - 2 * 864e5).toISOString() });
+  }
 }
 const RPC = {
   report_stats: (a) => { const ch = orgs.filter((o) => o.kind === "church" && desc(a.p_org).includes(o.id) && (managed.has(o.id)));

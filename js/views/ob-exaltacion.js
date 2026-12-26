@@ -38,7 +38,7 @@ async function pickObrero(app, done) {
   const list = all.filter((o, i) => all.findIndex((x) => x.person_id === o.person_id) === i && o.status === "active" && o.rank !== "ministro" && !o.open_promotion);
   if (!list.length) return toast(t("exNoObreros"), "bad");
   const m = modal(t("exNew"), html`<form class="stack" id="ex-pick">${field(t("obChooseObrero"), html`<select name="p" required>${options(list.map((o) => [o.person_id, `${o.name} · ${rankLabel(o.rank)} · ${o.church}`]), "", t("obChooseObrero"))}</select>`)}
-    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("next")}</button></div></form>`);
+    <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("next")}</button></div></form>`);
   $("#ex-pick", m.el).addEventListener("submit", (e) => { e.preventDefault(); const v = e.target.p.value; if (!v) return; m.close(); askExaltacion(app, list.find((o) => o.person_id === v), done); });
 }
 
@@ -125,7 +125,7 @@ function wire(view, app, pr, again) {
   const fv = $("#f-visit", view); if (fv) fv.addEventListener("submit", (e) => { e.preventDefault(); run(() => api.promotionStep(pr.id, "visit", fv.d.value, null), t("exVisitSet")); });
   const rj = $("#f-reject", view); if (rj) rj.addEventListener("click", () => {
     const m = modal(t("exReject"), html`<form class="stack" id="rj">${field(t("exRejectWhy"), html`<textarea name="why" rows="3" required maxlength="1000"></textarea>`)}
-      <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("exReject")}</button></div></form>`);
+      <div class="row end"><button type="button" class="ghost" data-close>${t("cancel")}</button><button class="primary">${t("exReject")}</button></div></form>`);
     $("#rj", m.el).addEventListener("submit", (e) => { e.preventDefault(); m.close(); run(() => api.promotionStep(pr.id, "reject", null, e.target.why.value), t("exRejected")); });
   });
   // grading
