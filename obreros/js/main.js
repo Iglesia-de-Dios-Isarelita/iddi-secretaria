@@ -5,9 +5,12 @@ import { html, raw, setHTML, $, $$, esc } from "../../js/util.js";
 import { THEMES, themePref, setTheme, adopt, isDark } from "../../js/skin.js";
 import { modal } from "../../js/ui.js";
 import * as api from "./api.js";
+import { SUPABASE_URL } from "../../js/config.js";
+import { setupPush, wirePush, pushButton } from "../../js/push.js";
 import { renderLogin, renderMessage } from "./views/login.js";
 
 const root = document.getElementById("app");
+setupPush({ sb: api.sb, app: "obreros", url: SUPABASE_URL, lang: getLang, practice: api.PRACTICE });
 setLang(getLang());
 
 export const app = {
@@ -145,6 +148,7 @@ function profileMenu(name) {
           <div class="pp-sec"><span class="pp-label">${t("appearance")}</span>
             <div class="seg pp-seg" role="group" aria-label="${t("appearance")}">${raw(THEMES.map((m) => `<button type="button" data-theme-set="${m}" aria-pressed="${m === themePref}">${esc(themeName(m))}</button>`).join(""))}</div></div>
         </div>
+        ${pushButton()}
         ${raw(`<button type="button" id="pp-install">${ico('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>')}<span class="grow">${esc(t("installApp"))}</span></button>`)}
       </div>
       <button type="button" class="pp-out" data-signout>${t("signOut")}</button>
@@ -163,6 +167,7 @@ function wireProfile() {
     savePrefs({ appearance: { auto: "automatic", light: "light", dark: "dark" }[themePref] });
   }));
   $$("[data-lang]", pop).forEach((b) => b.addEventListener("click", () => { setLang(b.dataset.lang); savePrefs({ language: b.dataset.lang }); renderShell(); route(); }));
+  wirePush(pop);
   $("#pp-install").addEventListener("click", () => { openPop(false); modal(t("installTitle"), html`<p>${t("installHelp")}</p>`); });
   $$("[data-signout]").forEach((b) => b.addEventListener("click", () => api.auth.signOut()));
 }

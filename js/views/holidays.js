@@ -10,6 +10,9 @@ import { today, fmtDay } from "../dates.js";
 import { RANKS, rankLabel, scopeOf, scopePicker } from "./ob-common.js";
 
 const plain = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// the church's three fiestas; the database accepts no others
+export const FEASTS = ["Pascua", "Pentecostés", "Cabañas"];
+const feast = (n) => t({ Pascua: "feastPascua", "Pentecostés": "feastPentecostes", "Cabañas": "feastCabanas" }[n]);
 const range = (h) => `${fmtDay(h.start_date, { day: "numeric", month: "long" })} – ${fmtDay(h.end_date, { day: "numeric", month: "long", year: "numeric" })}`;
 
 export async function render(view, app) {
@@ -21,7 +24,7 @@ export async function render(view, app) {
   if (!app.holidayId || !list.some((h) => h.id === app.holidayId)) app.holidayId = (list.find((h) => h.is_open && h.end_date >= today()) || list.find((h) => h.end_date >= today()) || {}).id;
   const cur = list.find((h) => h.id === app.holidayId);
   const tab = (h) => html`<button type="button" class="chip ${h.id === app.holidayId ? "on" : ""}" data-h="${h.id}" aria-pressed="${h.id === app.holidayId}">
-    <strong>${h.name}</strong> <small>${fmtDay(h.start_date, { day: "numeric", month: "short" })}${h.active ? "" : " · " + t("hoHiddenWord")}</small></button>`;
+    <strong>${feast(h.name)}</strong> <small>${fmtDay(h.start_date, { day: "numeric", month: "short" })}${h.active ? "" : " · " + t("hoHiddenWord")}</small></button>`;
   const picker = scopePicker(app, () => render(view, app));
   setHTML(view, html`<section class="card glass stack">
     ${picker.s || countries.length ? html`<div class="row between wrap">${picker}
@@ -36,7 +39,7 @@ export async function render(view, app) {
 }
 
 async function board(box, app, h, org, countries, again) {
-  const head = html`<div class="row between wrap"><div><h2>${h.name}</h2><p class="muted small">${range(h)}${h.country ? " · " + h.country : ""}</p>
+  const head = html`<div class="row between wrap"><div><h2>${feast(h.name)}</h2><p class="muted small">${range(h)}${h.country ? " · " + h.country : ""}</p>
       ${h.note ? html`<p class="small">${h.note}</p>` : ""}</div>
     <div class="row wrap">${h.asked ? html`<span class="badge info">${t("hoAsked", { n: h.asked, b: h.booked })}</span>` : ""}
       ${h.can_edit ? html`<button type="button" class="ghost" id="h-edit">${t("edit")}</button>` : ""}</div></div>`;
@@ -56,7 +59,7 @@ async function board(box, app, h, org, countries, again) {
       ${field(t("aoMin"), html`<select id="hb-rank">${options(RANKS.map((r) => [r, rankLabel(r)]), "", t("aoAny"))}</select>`)}
       <label class="check"><input type="checkbox" id="hb-free"> ${t("hoOnlyFree")}</label></div>
     <p class="small row wrap" aria-hidden="true"><span class="hb-key free"></span>${t("hoFree")} <span class="hb-key taken"></span>${t("hoTaken")} <span class="hb-key away"></span>${t("hoAway")}</p>
-    <div class="table-wrap"><table class="hb"><caption class="sr-only">${t("hoBoardCaption", { name: h.name })}</caption>
+    <div class="table-wrap"><table class="hb"><caption class="sr-only">${t("hoBoardCaption", { name: feast(h.name) })}</caption>
       <thead><tr><th scope="col">${t("obreroWord")}</th>${days.map((d) => html`<th scope="col" class="hb-day">${fmtDay(d, { weekday: "short" })}<br>${fmtDay(d, { day: "numeric", month: "short" })}</th>`)}<th scope="col">${t("hoFreeDays")}</th></tr></thead>
       <tbody id="hb-rows"></tbody></table></div>
     ${canAsk ? html`<p class="muted small">${t("hoClickHelp")}</p>` : ""}</section>`);
@@ -101,7 +104,7 @@ function askForm(h, who, day, churches, app, done) {
 function editForm(h, countries, done) {
   const m = modal(h ? t("hoEdit") : t("hoAdd"), html`<form id="he-f" class="stack" novalidate>
     ${!h && countries.length > 1 ? field(t("countryWord"), html`<select name="org">${options(countries.map((c) => [c.id, c.name]), countries[0].id)}</select>`) : ""}
-    ${field(t("hoName") + " *", html`<input name="name" required maxlength="80" value="${h ? h.name : ""}">`)}
+    ${field(t("hoName") + " *", html`<select name="name" required>${options(FEASTS.map((x) => [x, feast(x)]), h ? h.name : "", h ? undefined : t("hoChoose"))}</select>`)}
     <div class="grid2">${field(t("hoFrom") + " *", html`<input type="date" name="from" required value="${h ? h.start_date : ""}">`)}${field(t("hoTo") + " *", html`<input type="date" name="to" required value="${h ? h.end_date : ""}">`)}</div>
     ${field(t("hoOpens"), html`<input type="number" name="opens" min="14" max="180" value="${h ? h.opens_days : 90}">`, t("hoOpensHint"))}
     ${field(t("notes"), html`<textarea name="note" rows="2" maxlength="500">${h && h.note ? h.note : ""}</textarea>`)}
@@ -112,7 +115,7 @@ function editForm(h, countries, done) {
   f.addEventListener("submit", async (e) => {
     e.preventDefault(); err.hidden = true; if (!f.reportValidity()) return;
     const btn = $("[type=submit]", f); btn.disabled = true;
-    try { await api.holidaySave({ id: h ? h.id : null, organization_id: h ? h.organization_id : f.org ? f.org.value : countries[0].id, name: f.name.value.trim(),
+    try { await api.holidaySave({ id: h ? h.id : null, organization_id: h ? h.organization_id : f.org ? f.org.value : countries[0].id, name: f.elements.name.value,
         start_date: f.from.value, end_date: f.to.value, opens_days: f.opens.value, note: f.note.value.trim(), active: h ? f.active.checked : true });
       m.close(); toast(t("saved")); done(); }
     catch (x) { btn.disabled = false; err.textContent = friendlyError(x, t); err.hidden = false; }
@@ -128,7 +131,7 @@ export async function banner(view, org) {
   const node = document.createElement("section");
   node.className = "card glass hb-banner";
   setHTML(node, html`${open.map((h) => html`<a class="row between wrap" href="#/cultos/fiestas" data-holiday="${h.id}">
-    <span><strong>${h.name}</strong> · ${h.days_left > 0 ? t("hoInDays", { n: h.days_left }) : t("hoNow")}<br><small class="muted">${range(h)} · ${t("hoBannerHelp")}</small></span>
+    <span><strong>${feast(h.name)}</strong> · ${h.days_left > 0 ? t("hoInDays", { n: h.days_left }) : t("hoNow")}<br><small class="muted">${range(h)} · ${t("hoBannerHelp")}</small></span>
     <span class="badge info">${t("hoSeeBoard")}</span></a>`)}`);
   $$("[data-holiday]", node).forEach((a) => a.addEventListener("click", () => { window.__holidayPick = a.dataset.holiday; }));
   const kpis = $(".grid.kpis", view);

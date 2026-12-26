@@ -555,7 +555,7 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 
 // 22 Fiestas: the national level sets holidays; 90 days before, churches see who is free and ask; Inicio shows a line
 { const { page, errors } = await open("practica=1&role=enc", "#/inicio"); await page.waitForSelector(".hb-banner");
-  check("Inicio shows the open holiday board", (await page.textContent(".hb-banner")).includes("Fiesta (práctica)"));
+  check("Inicio shows the open holiday board", (await page.textContent(".hb-banner")).includes("Pascua"));
   await page.click(".hb-banner a"); await page.waitForSelector("table.hb tbody tr");
   check("board: one row per obrero, one column per day", (await page.locator("table.hb tbody tr").count()) === 4 && (await page.locator("table.hb thead .hb-day").count()) === 7);
   check("board shows a day away", (await page.locator("table.hb td.away").count()) === 1);
@@ -571,11 +571,11 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("holidays: no errors", !errors.length, errors.join(" | ")); }
 { const { page, errors } = await open("practica=1&role=master", "#/cultos/fiestas"); await page.waitForSelector("#h-new");
   await page.click("#h-new"); await page.waitForSelector("dialog[open] #he-f");
-  await page.fill("dialog input[name=name]", "Fiesta larga"); await page.fill("dialog input[name=from]", "2027-04-01"); await page.fill("dialog input[name=to]", "2027-05-10");
+  await page.selectOption("dialog select[name=name]", "Cabañas"); await page.fill("dialog input[name=from]", "2027-04-01"); await page.fill("dialog input[name=to]", "2027-05-10");
   await page.click("dialog #he-f [type=submit]"); await page.waitForSelector("dialog #err:not([hidden])");
   check("a holiday lasts at most three weeks", (await page.textContent("dialog #err")).includes("tres semanas"));
   await page.fill("dialog input[name=to]", "2027-04-08"); await page.click("dialog #he-f [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-  check("the national level adds a holiday", (await calls(page, "holiday_save")).some((c) => c.name === "Fiesta larga" && c.organization_id && Number(c.opens_days) === 90));
+  check("the national level adds a holiday", (await calls(page, "holiday_save")).some((c) => c.name === "Cabañas" && c.organization_id && Number(c.opens_days) === 90));
   check("national holidays: no errors", !errors.length, errors.join(" | ")); }
 
 // 23 Historia de la iglesia: events people add plus automatic milestones
@@ -596,6 +596,23 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
 { const { page, errors } = await open("practica=1&role=zone", "#/informes/historia-iglesia"); await page.waitForSelector("#view .card");
   check("the zone picks a church to read", await page.locator("#ch-church").count() === 1);
   check("zone history: no errors", !errors.length, errors.join(" | ")); }
+
+// Phone notices: turned on from the account menu, sent to the database, taken off when signing out
+{ const { page, errors } = await open("role=enc", "#/inicio"); await page.waitForSelector("#profile-btn");
+  await page.evaluate(() => {
+    let sub = null; const mk = () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "A".repeat(87), auth: "B".repeat(22) } }), unsubscribe: async () => { sub = null; return true; } });
+    const reg = { pushManager: { getSubscription: async () => sub, subscribe: async (o) => { window.__key = o.applicationServerKey.length; return (sub = mk()); } } };
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { ready: Promise.resolve(reg), getRegistration: async () => reg, addEventListener() {} } });
+    window.Notification = class { static permission = "default"; static async requestPermission() { this.permission = "granted"; return "granted"; } }; window.PushManager = window.PushManager || class {};
+    const f = window.fetch; window.fetch = (u, ...a) => String(u).endsWith("/functions/v1/push") ? Promise.resolve(new Response(JSON.stringify({ key: btoa("k".repeat(65)) }))) : f(u, ...a);
+  });
+  await page.click("#profile-btn"); check("notices start off", (await page.getAttribute("[data-push]", "aria-pressed")) === "false");
+  await page.click("[data-push]"); await page.waitForFunction(() => document.querySelector("[data-push]").getAttribute("aria-pressed") === "true");
+  const c = await page.evaluate(() => window.__pushCalls || []);
+  check("this device is registered with the app's key", c.some((x) => x[0] === "push_subscribe" && x[1].p.app === "secretaria" && x[1].p.endpoint.includes("fcm")) && (await page.evaluate(() => window.__key)) === 65);
+  await page.click("[data-push]"); await page.waitForFunction(() => document.querySelector("[data-push]").getAttribute("aria-pressed") === "false");
+  check("turned off: taken out of the database", (await page.evaluate(() => window.__pushCalls)).some((x) => x[0] === "push_unsubscribe"));
+  check("notices: no errors", !errors.length, errors.join(" | ")); }
 
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;

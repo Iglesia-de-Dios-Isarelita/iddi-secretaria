@@ -293,6 +293,7 @@ const RPC = {
     const n = meetingNotes.find((r) => r.meeting_id === a.p_id && r.occurrence === a.p_occurrence); if (n) Object.assign(n, { visitors: a.p_visitors, notes: a.p_notes }); else meetingNotes.push({ meeting_id: a.p_id, occurrence: a.p_occurrence, visitors: a.p_visitors, notes: a.p_notes });
     return ok(null); },
   meeting_notes_get: (a) => ok(meetingNotes.find((r) => r.meeting_id === a.p_id && r.occurrence === a.p_occurrence) || null),
+  push_subscribe: (a) => { (window.__pushCalls ||= []).push(["push_subscribe", a]); return ok(null); }, push_unsubscribe: (a) => { (window.__pushCalls ||= []).push(["push_unsubscribe", a]); return ok(null); },
   // Historia de la iglesia
   church_timeline: (a) => { const c = a.p_church, edit = managed.has(c), byYear = (dates, kind, one, many) => Object.entries(dates.reduce((m, d) => ((m[d.slice(0, 4)] = (m[d.slice(0, 4)] || 0) + 1), m), {}))
       .map(([y, n]) => ({ id: null, source: kind, event_date: `${y}-12-31`, date_precision: "year", kind, title: `${n} ${n === 1 ? one : many}`, body: null, link: null, is_public: false, created_name: null, can_edit: false }));
@@ -553,8 +554,8 @@ const RPC = {
   const sees = (church) => managed.has(church) || zoneLead;
   const inScope = (org, church) => desc(org).includes(church);
   const dAddFrom = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return isoD(d); };
-  const hol = [{ id: "hol-1", organization_id: "o-usa", name: "Fiesta (práctica)", start_date: dAdd(45), end_date: dAdd(51), opens_days: 90, note: "Fechas de práctica: la administración nacional pone las reales.", active: true },
-    { id: "hol-2", organization_id: "o-usa", name: "Segunda fiesta (práctica)", start_date: dAdd(160), end_date: dAdd(161), opens_days: 90, note: null, active: true }];
+  const hol = [{ id: "hol-1", organization_id: "o-usa", name: "Pascua", start_date: dAdd(45), end_date: dAdd(51), opens_days: 90, note: "Fechas de práctica: la administración nacional pone las reales.", active: true },
+    { id: "hol-2", organization_id: "o-usa", name: "Pentecostés", start_date: dAdd(160), end_date: dAdd(161), opens_days: 90, note: null, active: true }];
   window.__MOCK.holidays = hol;
   const P = (id) => people.find((x) => x.id === id) || {};
   const grade = (pr) => pr.grade;

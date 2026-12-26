@@ -27,16 +27,16 @@ set local role authenticated;
 
 -- national sets two holidays: one in 60 days (board open), one in 200 days (not open yet)
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1","email":"nac@iddieua.org"}', true);
-select public.holiday_save(jsonb_build_object('organization_id', :'usa', 'name', 'Fiesta A', 'start_date', current_date + 60, 'end_date', current_date + 66)) as ha \gset
-select public.holiday_save(jsonb_build_object('organization_id', :'usa', 'name', 'Fiesta B', 'start_date', current_date + 200, 'end_date', current_date + 201)) as hb \gset
-do $$ begin perform public.holiday_save(jsonb_build_object('organization_id', t_id('Administración Nacional Estados Unidos'), 'name', 'Larga', 'start_date', current_date, 'end_date', current_date + 40)); raise notice 'FAIL long holiday'; exception when others then raise notice 'ok at most three weeks: %', sqlerrm; end $$;
+select public.holiday_save(jsonb_build_object('organization_id', :'usa', 'name', 'Pascua', 'start_date', current_date + 60, 'end_date', current_date + 66)) as ha \gset
+select public.holiday_save(jsonb_build_object('organization_id', :'usa', 'name', 'Pentecostés', 'start_date', current_date + 200, 'end_date', current_date + 201)) as hb \gset
+do $$ begin perform public.holiday_save(jsonb_build_object('organization_id', t_id('Administración Nacional Estados Unidos'), 'name', 'Cabañas', 'start_date', current_date, 'end_date', current_date + 40)); raise notice 'FAIL long holiday'; exception when others then raise notice 'ok at most three weeks: %', sqlerrm; end $$;
 select 'national sees B board early' t, count(*) from public.holiday_board(:'hb', :'usa');
 
 -- Oakland's Encargado: sees both holidays, only A is open; board shows USA obreros only (not El Salvador's)
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d2","email":"enc@iddioakland.org"}', true);
 select 'holidays' t, name, is_open, can_edit from public.holidays_list(:'oak');
 select 'board A' t, name, near, free_days, jsonb_array_length(days) from public.holiday_board(:'ha', :'oak');
-do $$ begin perform public.holiday_board((select id from holiday_seasons where name = 'Fiesta B'), t_id('Oakland')); raise notice 'FAIL B open'; exception when others then raise notice 'ok board opens later: %', sqlerrm; end $$;
+do $$ begin perform public.holiday_board((select id from holiday_seasons where name = 'Pentecostés'), t_id('Oakland')); raise notice 'FAIL B open'; exception when others then raise notice 'ok board opens later: %', sqlerrm; end $$;
 do $$ begin perform public.holiday_save(jsonb_build_object('organization_id', t_id('Administración Nacional Estados Unidos'), 'name', 'X', 'start_date', current_date, 'end_date', current_date)); raise notice 'FAIL church set a holiday'; exception when others then raise notice 'ok only national sets holidays: %', sqlerrm; end $$;
 select public.holiday_request(jsonb_build_object('holiday_id', :'ha', 'church_id', :'oak', 'service_date', current_date + 61, 'preferred_person', '00000000-0000-0000-0000-0000000000c4')) as req \gset
 reset role; select 'request note' t, note, service_type, holiday_id is not null from preacher_requests where id = :'req'; set local role authenticated;
@@ -47,7 +47,7 @@ do $$ begin perform public.holiday_request(jsonb_build_object('holiday_id', curr
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d3","email":"zona@iddieua.org"}', true);
 select public.preacher_request_assign(:'req', '00000000-0000-0000-0000-0000000000c4');
 select 'after booking' t, name, free_days, (select d ->> 'state' || ':' || coalesce(d ->> 'at', '-') from jsonb_array_elements(days) d where (d ->> 'day')::date = current_date + 61) from public.holiday_board(:'ha', :'zsw') where name like 'Mateo%';
-select 'counts' t, asked, booked from public.holidays_list(:'zsw') where name = 'Fiesta A';
+select 'counts' t, asked, booked from public.holidays_list(:'zsw') where name = 'Pascua';
 do $$ begin perform public.preacher_request_assign(public.holiday_request(jsonb_build_object('holiday_id', current_setting('t.ha'), 'church_id', t_id('Lodi'), 'service_date', current_date + 61)), '00000000-0000-0000-0000-0000000000c4'); raise notice 'FAIL double'; exception when others then raise notice 'ok no double booking: %', sqlerrm; end $$;
 
 -- Historia: Oakland adds an event; timeline has it plus the Encargado and the baptism years

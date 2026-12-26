@@ -504,3 +504,9 @@ table.hb .hb-day{text-align:center;white-space:nowrap}
 table.hb th[scope=row]{font-size:0.875rem;color:var(--ink);font-weight:400}
 table.hb th[scope=row] .who{display:flex;flex-direction:column;gap:2px}
 table.hb th[scope=row] small{color:var(--muted);font-size:0.75rem}
+
+/* Avisos en el teléfono: the one-time offer in the installed app */
+.push-offer{position:fixed;z-index:60;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 32px));box-sizing:border-box;padding:16px;border-radius:18px;background:var(--mesh-base,var(--surface));color:var(--ink,var(--text));border:1px solid var(--line);box-shadow:0 12px 34px rgba(2,8,23,.28)}
+.push-offer p{margin:6px 0 12px;font-size:.875rem;color:var(--muted)}
+.push-offer .row{display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:900px){.push-offer{bottom:calc(96px + env(safe-area-inset-bottom))}}

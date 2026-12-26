@@ -2,12 +2,15 @@ import { t, getLang, setLang, languages } from "./i18n.js";
 import { installButton, wireInstall } from "./install.js";
 import { html, raw, setHTML, $, $$, esc, friendlyError } from "./util.js";
 import * as api from "./api.js";
+import { SUPABASE_URL } from "./config.js";
+import { setupPush, wirePush, pushButton } from "./push.js";
 import { renderLogin, renderMessage } from "./views/login.js";
 import { THEMES, ACCENTS, themePref, accentPref, setTheme, setAccent, adopt, isDark } from "./skin.js";
 import { openFeedback } from "./feedback.js";
 import { modal, field, toast } from "./ui.js";
 
 const root = document.getElementById("app");
+setupPush({ sb: api.sb, app: "secretaria", url: SUPABASE_URL, lang: getLang, practice: api.PRACTICE });
 setLang(getLang());
 
 // ---------- shared state ----------
@@ -357,6 +360,7 @@ function profileMenu(name, initials) {
         ${(app.ctx.positions || []).some((p) => ["tesorero", "subtesorero", "encargado", "suplente"].includes(p.title)) || app.leadsAbove() ? raw(`<a class="pp-link" href="https://iddi-finance.vercel.app" target="_blank" rel="noopener">${ico('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>')}<span class="grow">${esc(t("openFinance"))}<small class="pp-sum">${esc(t("openFinanceHint"))}</small></span>${CHEV}</a>`) : ""}
         ${app.ctx.person && (app.ctx.person.preaches || app.ctx.my_preaching) ? raw(`<a class="pp-link" href="#/mis-predicaciones">${ico('<path d="M12 3v18M5 8h14"/>')}<span class="grow">${esc(t("myPreaching"))}${app.ctx.notices_unread ? `<small class="pp-sum">${esc(t("newNoticesN", { n: app.ctx.notices_unread }))}</small>` : ""}</span>${CHEV}</a>`) : ""}
         ${raw(`<a class="pp-link" href="/congregacion/" target="_blank" rel="noopener">${ico('<path d="M3 21h18M5 21V10l7-5 7 5v11M10 21v-5h4v5"/>')}<span class="grow">${esc(t("openCongregacion"))}</span>${CHEV}</a>`)}
+        ${pushButton()}
         ${installButton("pp-install")}
         ${raw(`<button type="button" id="pp-fb">${ico('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>')}<span class="grow">${esc(t("fbOpen"))}</span></button>`)}
       </div>
@@ -385,6 +389,7 @@ function wireProfile() {
     $("#profile-btn").click(); $("#pp-prefs").click();
   }));
   const nb = $("#pp-name"); if (nb) nb.addEventListener("click", () => { openPop(false); editName(); });
+  wirePush(pop);
   $("#pp-fb").addEventListener("click", () => { openPop(false); openFeedback({ org: app.churchId }); });
   pop.addEventListener("click", (e) => { if (e.target.closest("[data-install], .pp-link")) openPop(false); });
   $$("[data-signout]").forEach((b) => b.addEventListener("click", () => api.auth.signOut()));
