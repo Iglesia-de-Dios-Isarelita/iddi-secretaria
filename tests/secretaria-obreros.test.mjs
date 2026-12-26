@@ -205,7 +205,7 @@ const gone = (page) => page.waitForFunction(() => !document.querySelector("dialo
   check("suspensions (USA): no errors", !errors.length, errors.join(" | ")); }
 { const { page, errors } = await open("practica=1&role=natsv", "#/obreros/suspensiones"); await page.waitForSelector("#sp-new"); await page.click("#sp-new"); await page.waitForSelector("dialog #sp-pick");
   await page.selectOption("dialog select[name=p]", "p-osc"); await page.click("dialog #sp-pick button.primary"); await page.waitForSelector("dialog #sp-new");
-  check("El Salvador: warns that it starts at once", (await page.textContent("dialog")).includes("empieza de inmediato"));
+  check("El Salvador: warns that it starts at once", (await page.textContent("dialog:has(form#sp-new)")).includes("empieza de inmediato"));
   await page.fill("dialog textarea[name=reason]", "Falta grave"); await page.click("dialog #sp-new button.primary"); await sig(page, "Salomón Hernández");
   await page.waitForFunction(() => document.querySelector("#view .badge") && document.querySelector("#view .badge").textContent.includes("Vigente"));
   check("El Salvador: one signature starts the suspension", true); check("suspensions (El Salvador): no errors", !errors.length, errors.join(" | ")); }
