@@ -1,4 +1,5 @@
-// Obreros › Suspensiones: the zone proposes and signs; the national administration approves (and signs) or turns it down;
+// Obreros › Suspensiones. USA: the zone proposes and signs, then both the Secretario Nacional and the Encargado Nacional sign
+// (or one turns it down). El Salvador: it starts with the signature of one of them;
 // the zone ends it. The reason is only shown to the zone and the national administration.
 import { t } from "../i18n.js";
 import { html, setHTML, $, $$, friendlyError } from "../util.js";
@@ -6,6 +7,9 @@ import { modal, field, options, toast, empty } from "../ui.js";
 import * as api from "../api.js";
 import { badge, scopeOf, scopePicker, dateLine, sign } from "./ob-common.js";
 import { proposeSuspension } from "./ob-directory.js";
+
+// national signatures still missing on a proposed suspension
+const missing = (s) => (s.status !== "proposed" ? [] : [["national_secretario", "spSec"], ["national_encargado", "spEnc"]].filter(([k]) => !(s.signatures || []).some((g) => g.step === k)).map(([, w]) => t(w)));
 
 export async function render(view, app) {
   const scope = scopeOf(app);
@@ -18,7 +22,8 @@ export async function render(view, app) {
       <div class="row between wrap"><span><strong>${s.person}</strong><br><small class="muted">${s.church} · ${dateLine(s.start_date)}${s.planned_end ? " → " + dateLine(s.planned_end) : ""}</small></span>${badge(s.status)}</div>
       ${s.reason ? html`<p class="small"><strong>${t("spReason").split(" (")[0]}:</strong> ${s.reason}</p>` : ""}
       ${s.letter ? html`<details><summary>${t("spLetter").split(" (")[0]}</summary><p class="pre small">${s.letter}</p></details>` : ""}
-      ${(s.signatures || []).length ? html`<p class="muted small">${t("spSigned")}: ${s.signatures.map((g) => `${g.name} (${dateLine(g.at)})`).join(" · ")}</p>` : ""}
+      ${(s.signatures || []).length ? html`<p class="muted small">${t("spSigned")}: ${s.signatures.map((g) => `${g.name}${g.role ? ", " + g.role : ""} (${dateLine(g.at)})`).join(" · ")}</p>` : ""}
+      ${missing(s).length ? html`<p class="small">${t("spMissing", { who: missing(s).join(" · ") })}</p>` : ""}
       ${s.can_co_approve || s.can_end ? html`<div class="row end wrap">
         ${s.can_co_approve ? html`<button type="button" class="ghost danger-text" data-no="${s.id}">${t("spReject")}</button><button type="button" class="primary" data-yes="${s.id}">${t("spApprove")}</button>` : ""}
         ${s.can_end ? html`<button type="button" class="soft" data-end="${s.id}">${t("spFinish")}</button>` : ""}</div>` : ""}</li>`)}</ul>` : empty(t("spNone"))}

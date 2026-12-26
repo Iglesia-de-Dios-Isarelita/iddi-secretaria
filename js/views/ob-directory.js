@@ -107,6 +107,7 @@ async function askMove(app, row, done) {
 }
 
 export function proposeSuspension(app, row, done) {
+  const oneSignature = app.noOfficers((app.byId.get(row.church_id) || {}).parent_id);   // El Salvador: starts with this signature
   const m = modal(t("spNew"), html`<form class="stack" id="sp-new">
     <p class="muted small">${t("spNewHelp")}</p>
     <dl class="kvs">${kv(t("name"), row.name)}${kv(t("churchWord"), row.church)}</dl>
@@ -114,12 +115,13 @@ export function proposeSuspension(app, row, done) {
     ${field(t("spEnd"), html`<input type="date" name="end" min="${todayISO()}">`)}
     ${field(t("spLetter"), html`<textarea name="letter" rows="4" maxlength="5000"></textarea>`)}
     ${field(t("spAudience"), html`<select name="aud">${options([["local_leaders", t("spAudLeaders")], ["all_obreros", t("spAudAll")]], "local_leaders")}</select>`)}
+    ${oneSignature ? html`<p class="note">${t("spNow")}</p>` : ""}
     <p class="error-box" role="alert" hidden></p>
     <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("sigSign")}</button></div></form>`);
   const f = $("#sp-new", m.el), err = $(".error-box", f);
   f.addEventListener("submit", async (e) => { e.preventDefault(); err.hidden = true;
     if (!f.reason.value.trim()) { err.textContent = t("errReason"); err.hidden = false; return; }
     const sig = await sign(app, t("spDoc", { name: row.name })); if (!sig) return;
-    try { await api.suspensionPropose(row.person_id, f.reason.value, f.end.value, f.letter.value, f.aud.value, sig); m.close(); toast(t("spProposed")); done(); }
+    try { await api.suspensionPropose(row.person_id, f.reason.value, f.end.value, f.letter.value, f.aud.value, sig); m.close(); toast(t(oneSignature ? "spActive" : "spProposed")); done(); }
     catch (x) { err.textContent = friendlyError(x, t); err.hidden = false; } });
 }

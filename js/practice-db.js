@@ -542,7 +542,9 @@ const RPC = {
     { id: "pr-2", person_id: "p-pedro", church_id: "o-lodi", from_rank: "ayuda", to_rank: "diacono", status: "requested", requested_at: now(), requested_name: "Ruth Medina", reason: null, signatures: [] }];
   if (role === "natsv") { promos.push({ id: "pr-sv", person_id: "p-osc", church_id: "o-ss", from_rank: "ayuda", to_rank: "diacono", status: "visit", requested_at: now(), requested_name: "René Aguilar", reason: "Sirve con fidelidad.", visit_date: dAdd(0), feedback_code: "svpractica", feedback: [], signatures: [] });
     exams.push({ ...exams[0], id: "ex-sv", organization_id: "o-sv", title: "Examen nacional de Diácono" }); }
-  const certs = [], susp = [], obDocs = [{ id: "fd-1", person_id: "p-luis", church_id: "o-oak", name: "Credencial anterior.pdf", doc_type: "credencial", size_bytes: 120000, created_at: now() }];
+  const susp = role === "master" ? [{ id: "sp-0", person_id: "p-luis", church_id: "o-oak", status: "proposed", start_date: dAdd(0), planned_end: null, reason: "Ejemplo de práctica", letter: null, letter_audience: "local_leaders", signatures: [{ step: "zone", role: "Zona", name: "Joel Navarro", at: now() }] }] : [];
+  const startSusp = (s) => { s.status = "active"; const o = ob.find((x) => x.person_id === s.person_id); if (o) o.status = "suspended"; };
+  const certs = [], obDocs = [{ id: "fd-1", person_id: "p-luis", church_id: "o-oak", name: "Credencial anterior.pdf", doc_type: "credencial", size_bytes: 120000, created_at: now() }];
   const sal = [{ id: "sl-1", person_id: "p-dan", church_id: "o-oak", kind: "viaje", from_date: dAdd(5), to_date: dAdd(12), destination: "Guadalajara, México", visiting: null, note: "Visita familiar", status: "pending" }];
   const moves = [{ id: "mv-1", person_id: "p-pedro", from_church: "o-lodi", to_church: "o-oak", reason: "Cambio de trabajo", status: "pending", requested_at: now(),
     steps: [{ level: "local", org: "o-lodi", status: "approved", by_name: "Ruth Medina" }, { level: "zone", org: "o-zsw", status: "pending" }, { level: "zone_new", org: "o-zsw", status: "pending" }] }];
@@ -608,9 +610,11 @@ const RPC = {
       can_co_approve: s.status === "proposed" && role === "master", can_end: s.status === "active" && zoneLead }))),
     suspension_propose: (a) => { window.__MOCK.calls.push(["suspension_propose", a]); if (!zoneLead) return err("Not allowed"); if (!a.p_reason) return err("Enter the reason");
       susp.unshift({ id: id("sp"), person_id: a.p_person, church_id: P(a.p_person).church_id, status: "proposed", start_date: dAdd(0), planned_end: a.p_planned_end, reason: a.p_reason, letter: a.p_letter, letter_audience: a.p_audience,
-        signatures: [{ step: "zone", name: name("p-me"), at: now() }] }); return ok("sp"); },
-    suspension_decide: (a) => { window.__MOCK.calls.push(["suspension_decide", a]); const s = susp.find((x) => x.id === a.p_id); if (a.p_ok) { s.status = "active"; s.signatures.push({ step: "national", name: "Administrador", at: now() });
-      const o = ob.find((x) => x.person_id === s.person_id); if (o) o.status = "suspended"; } else s.status = "rejected"; return ok(null); },
+        signatures: [noOff(P(a.p_person).church_id) ? { step: "national", role: "Nacional", name: name("p-me"), at: now() } : { step: "zone", role: "Zona", name: name("p-me"), at: now() }] });
+      if (noOff(P(a.p_person).church_id)) startSusp(susp[0]); return ok("sp"); },
+    suspension_decide: (a) => { window.__MOCK.calls.push(["suspension_decide", a]); const s = susp.find((x) => x.id === a.p_id); if (a.p_ok) {
+      const step = s.signatures.some((g) => g.step === "national_secretario") ? "national_encargado" : "national_secretario";
+      s.signatures.push({ step, role: step === "national_secretario" ? "Secretario Nacional" : "Encargado Nacional", name: "Administrador", at: now() }); if (step === "national_encargado") startSusp(s); } else s.status = "rejected"; return ok(null); },
     suspension_end: (a) => { const s = susp.find((x) => x.id === a.p_id); s.status = "ended"; const o = ob.find((x) => x.person_id === s.person_id); if (o) o.status = "active"; return ok(null); },
     documents_pending: (a) => ok(obDocs.filter((d) => inScope(a.p_org, d.church_id)).map((d) => ({ ...d, person: name(d.person_id), church: orgN(d.church_id) }))),
     document_review: (a) => { window.__MOCK.calls.push(["document_review", a]); if (!a.p_ok && !a.p_note) return err("Enter the reason"); const i = obDocs.findIndex((d) => d.id === a.p_file);

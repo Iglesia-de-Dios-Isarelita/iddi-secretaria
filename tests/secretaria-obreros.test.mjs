@@ -194,6 +194,22 @@ const gone = (page) => page.waitForFunction(() => !document.querySelector("dialo
   check("master names the Encargado Nacional", (await calls(page, "assign")).some((c) => c.organization_id === "o-usa" && c.title === "encargado" && c.person_id === "p-dan"));
   check("encargados: no errors", !errors.length, errors.join(" | ")); }
 
+// G. suspensions: two national signatures in the USA, one in El Salvador
+{ const { page, errors } = await open("practica=1&role=master", "#/obreros/suspensiones"); await page.waitForSelector("[data-yes]");
+  const me = await page.evaluate(async () => { const m = await import("/js/practice-db.js"); return (await m.createClient().rpc("app_context")).data.email; }), txt = () => page.textContent("#view");
+  check("USA: both national signatures are missing", (await txt()).includes("Secretario Nacional · Encargado Nacional"));
+  await page.click("[data-yes]"); await sig(page, me); await page.waitForFunction(() => document.querySelector("#view").textContent.includes("Falta la firma de: Encargado Nacional"));
+  check("USA: one signature is not enough", (await txt()).includes("Propuesta"));
+  await page.click("[data-yes]"); await sig(page, me); await page.waitForFunction(() => document.querySelector("#view .badge").textContent.includes("Vigente"));
+  check("USA: the second signature starts it", !(await page.locator("[data-yes]").count()));
+  check("suspensions (USA): no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=natsv", "#/obreros/suspensiones"); await page.waitForSelector("#sp-new"); await page.click("#sp-new"); await page.waitForSelector("dialog #sp-pick");
+  await page.selectOption("dialog select[name=p]", "p-osc"); await page.click("dialog #sp-pick button.primary"); await page.waitForSelector("dialog #sp-new");
+  check("El Salvador: warns that it starts at once", (await page.textContent("dialog")).includes("empieza de inmediato"));
+  await page.fill("dialog textarea[name=reason]", "Falta grave"); await page.click("dialog #sp-new button.primary"); await sig(page, "Salomón Hernández");
+  await page.waitForFunction(() => document.querySelector("#view .badge") && document.querySelector("#view .badge").textContent.includes("Vigente"));
+  check("El Salvador: one signature starts the suspension", true); check("suspensions (El Salvador): no errors", !errors.length, errors.join(" | ")); }
+
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
