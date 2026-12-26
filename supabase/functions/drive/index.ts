@@ -3,7 +3,7 @@
 // talks to Google after the database says yes, using the robot account (GOOGLE_SERVICE_ACCOUNT) and DRIVE_ID.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const ORIGINS = ["https://iddi-secretaria.vercel.app", "https://iddi-obreros.vercel.app", "https://iddi-congregacion.vercel.app", "http://localhost:8080"];
+const ORIGINS = ["https://iddi-secretaria.vercel.app", "https://iddi-obreros.vercel.app", "https://iddi-congregacion.vercel.app", "https://iddi-academia.vercel.app", "http://localhost:8080"];
 const DRIVE = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const FOLDER = "application/vnd.google-apps.folder";
@@ -124,19 +124,27 @@ Deno.serve(async (req) => {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, apikey, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await db.rpc(fn, args); if (error) throw Object.assign(new Error(error.message), { status: 403 }); return data; };
 
+    // Academia keeps its own list of documents and its own rules; the Drive part is the same.
+    const ac = url.searchParams.get("app") === "academia", fn = (n: string) => (ac ? "ac_" : "") + n;
+
     if (action === "upload" && req.method === "POST") {
       const form = await req.formData();
       const file = form.get("file");
       if (!(file instanceof File)) return json(req, { error: "No file" }, 400);
-      const begun = await rpc("file_begin", { p_purpose: form.get("purpose"), p_person: form.get("person") || null, p_org: form.get("org") || null, p_name: file.name, p_mime: file.type || "application/octet-stream", p_size: file.size });
+      if (ac) {   // the kind of file is read from its first bytes: a page or program renamed as a photo is refused
+        const h = [...new Uint8Array(await file.slice(0, 8).arrayBuffer())].map((b) => b.toString(16).padStart(2, "0")).join("");
+        const real = h.startsWith("25504446") ? "application/pdf" : h.startsWith("ffd8ff") ? "image/jpeg" : h === "89504e470d0a1a0a" ? "image/png" : "";
+        if (!real || real !== file.type) return json(req, { error: "Use a PDF, JPG or PNG file" }, 400);
+      }
+      const begun = await rpc(fn("file_begin"), { p_purpose: form.get("purpose"), p_person: form.get("person") || null, p_org: form.get("org") || null, p_name: file.name, p_mime: file.type || "application/octet-stream", p_size: file.size });
       const folder = await ensureFolders(begun.folders);
       const stamp = new Date().toISOString().slice(0, 10);
       const gid = await uploadTo(folder, `${stamp} ${file.name}`, file.type || "application/octet-stream", new Uint8Array(await file.arrayBuffer()));
-      await rpc("file_finish", { p_file: begun.file_id, p_drive_id: gid });
+      await rpc(fn("file_finish"), { p_file: begun.file_id, p_drive_id: gid });
       return json(req, { file_id: begun.file_id });
     }
     if (action === "open") {
-      const f = await rpc("file_open", { p_file: url.searchParams.get("id") });
+      const f = await rpc(fn("file_open"), { p_file: url.searchParams.get("id") });
       const r = await g(`${DRIVE}/files/${f.drive_id}?alt=media&${ALL}`);
       return new Response(r.body, { headers: { ...cors(req), "Content-Type": f.mime, "Cache-Control": "private, max-age=300",
         "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`, "X-Content-Type-Options": "nosniff" } });

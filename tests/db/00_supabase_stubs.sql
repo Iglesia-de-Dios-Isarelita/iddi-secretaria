@@ -10,3 +10,4 @@ grant execute on all functions in schema auth to anon, authenticated, service_ro
 create schema extensions; create extension if not exists pgcrypto with schema extensions; create extension if not exists unaccent with schema extensions;
 create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]); create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;
+alter table auth.users add column if not exists email_confirmed_at timestamptz default now();

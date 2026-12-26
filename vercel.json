@@ -52,6 +52,15 @@
       ]
     },
     {
+      "source": "/academia/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
       "source": "/manifest.webmanifest",
       "headers": [
         {
@@ -82,6 +91,17 @@
         }
       ],
       "destination": "/obreros/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "iddi-academia.vercel.app"
+        }
+      ],
+      "destination": "/academia/",
       "permanent": false
     }
   ]
