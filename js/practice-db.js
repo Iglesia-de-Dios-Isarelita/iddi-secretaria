@@ -24,6 +24,7 @@ const people = [
   P("o-lodi", "Pedro", "Gil", { id: "p-pedro" }), P("o-oak", "Daniel", "Pérez", { id: "p-dan" }),
 ];
 if (role === "natsv") people.push(P("o-ss", "Óscar", "Melgar", { id: "p-osc" }), P("o-ss", "René", "Aguilar", { id: "p-rene" }));
+if (role === "zone") people.push(P("o-lodi", "Tomás", "Reyes", { id: "p-tomas", rank_pending: true }));
 const memberships = [{ person_id: "p-ana", organization_id: "s-oakland-juvenil" }, { person_id: "p-luis", organization_id: "s-oakland-juvenil" }, { person_id: "p-marta", organization_id: "s-oakland-femenil" }];
 const positions = [
   { id: "pos-1", person_id: "p-me", organization_id: "o-oak", title: "secretario" },
@@ -530,7 +531,7 @@ const RPC = {
 {
   const zoneLead = ["zone", "natsv", "master"].includes(role), now = () => new Date().toISOString();
   const ob = [{ person_id: "p-dan", rank: "ministro", since: "2001-03-10", status: "active" }, { person_id: "p-me", rank: "diacono", since: "2012-06-01", status: "active" },
-    { person_id: "p-luis", rank: "ayuda", since: "2022-01-15", status: "active" }, { person_id: "p-pedro", rank: "ayuda", since: "2019-09-01", status: "active" }];
+    { person_id: "p-luis", rank: "ayuda", since: "2022-01-15", status: "active" }, { person_id: "p-pedro", rank: "ayuda", since: null, status: "active" }];
   const noOff = (church) => church === "o-ss", stepOrg = (church) => (noOff(church) ? "o-sv" : "o-zsw"), isLocal = (church) => role === "master" || myPositions.some((p) => p.organization_id === church);
   if (role === "natsv") ob.push({ person_id: "p-osc", rank: "ayuda", since: "2018-04-01", status: "active" }, { person_id: "p-rene", rank: "ministro", since: "2005-02-01", status: "active" });
   const obRanks = [{ person_id: "p-luis", rank: "ayuda", from_date: "2022-01-15", note: "Registro inicial" }];
@@ -564,7 +565,10 @@ const RPC = {
       return { ...o, name: name(o.person_id), church_id: pe.church_id, church: orgN(pe.church_id), email: pe.email, phone: pe.phone,
         pending_docs: obDocs.filter((d) => d.person_id === o.person_id).length, open_promotion: (promos.find((p) => p.person_id === o.person_id && ["requested", "review", "visit"].includes(p.status)) || {}).status || null }; })),
     obrero_candidates: (a) => ok(people.filter((p) => p.church_id === a.p_church && p.status === "active" && !ob.some((o) => o.person_id === p.id)).map((p) => ({ person_id: p.id, name: name(p.id), email: p.email }))),
-    obrero_save: (a) => { window.__MOCK.calls.push(["obrero_save", a]); const pe = P(a.p_person); if (!pe.id || pe.status !== "active") return err("Choose an active person"); if (!managed.has(pe.church_id)) return err("Not allowed");
+    obrero_pending: (a) => ok([...people.filter((p) => p.rank_pending && p.status === "active" && !ob.some((o) => o.person_id === p.id)).map((p) => [p, null]), ...ob.filter((o) => !o.since).map((o) => [P(o.person_id), o])]
+      .filter(([p]) => inScope(a.p_org, p.church_id)).map(([p, o]) => ({ person_id: p.id, name: name(p.id), church_id: p.church_id, church: orgN(p.church_id), rank: o ? o.rank : null, need: o ? "since" : "rank", phone: p.phone, can_edit: managed.has(p.church_id) }))),
+    obrero_since_set: (a) => { window.__MOCK.calls.push(["obrero_since_set", a]); const o = ob.find((x) => x.person_id === a.p_person); if (!o || o.since) return err("Not allowed"); o.since = a.p_since; return ok(null); },
+    obrero_save: (a) => { window.__MOCK.calls.push(["obrero_save", a]); const pe = P(a.p_person); if (!pe.id || pe.status !== "active") return err("Choose an active person"); pe.rank_pending = false; if (!managed.has(pe.church_id)) return err("Not allowed");
       ob.push({ person_id: a.p_person, rank: a.p_rank, since: a.p_since, status: "active" }); obRanks.push({ person_id: a.p_person, rank: a.p_rank, from_date: a.p_since, note: "Registro inicial" }); return ok(null); },
     obrero_file: (a) => { const o = ob.find((x) => x.person_id === a.p_person) || null;
       return ok({ obrero: o, person: { id: a.p_person, name: name(a.p_person) }, ranks: obRanks.filter((r) => r.person_id === a.p_person).concat(o && !obRanks.some((r) => r.person_id === a.p_person) ? [{ rank: o.rank, from_date: o.since, note: "Registro inicial" }] : []),

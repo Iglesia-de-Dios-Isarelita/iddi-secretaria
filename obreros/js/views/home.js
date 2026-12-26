@@ -21,7 +21,7 @@ export function wireCredential(me) {
   const b = $("#cred-code"); if (!b) return;
   b.addEventListener("click", () => modal(t("codeTitle"), html`<div class="cred-big">
     <p class="cred-name">${me.person.first_name} ${me.person.last_name}</p>
-    <p>${rankLabel(me.rank)} ${t("since", { d: fmtDate(me.since) })}</p><p>${me.church} · ${me.zone || ""}</p>
+    <p>${rankLabel(me.rank)} ${me.since ? t("since", { d: fmtDate(me.since) }) : ""}</p><p>${me.church} · ${me.zone || ""}</p>
     <p class="cred-id">${credentialId(me.person.id)}</p><span class="badge ok">${t("active")} · ${t("canPreach")}</span>
     <p class="muted small">${t("codeHelp")}</p></div>`));
 }

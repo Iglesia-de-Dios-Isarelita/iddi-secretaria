@@ -1,7 +1,7 @@
 // Offline helper for the installed app. It only keeps copies of the app's own files (screens, styles, icons)
 // so the app opens quickly and shows a clear message without internet. It never stores church records:
 // requests to the database and to other sites always go straight to the network.
-const CACHE = "iddi-secretaria-r8e-fiestas-firmas";
+const CACHE = "iddi-secretaria-r8f-por-completar";
 
 self.addEventListener("install", (e) => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
