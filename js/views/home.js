@@ -113,8 +113,8 @@ export async function render(view, app) {
   }
   if (!churchId || app.roles().societyOnly) return societyHome(view, app);
   const canEdit = app.canEdit(churchId);
-  const [people, held, sugg, notes, sum, week, days, fsum, recent] = await Promise.all([api.people(churchId), api.directory(null, churchId), api.suggestions(), api.notifications(), api.homeSummary(churchId), api.weekActivity(churchId).catch(() => null),
-    api.attendanceDays(churchId, 8).catch(() => []), api.followupSummary(churchId).catch(() => []), api.servicesList(churchId, addDays(today(), -14), today()).catch(() => [])]);
+  const [people, held, sugg, notes, sum, week, days, fsum, recent, obPend] = await Promise.all([api.people(churchId), api.directory(null, churchId), api.suggestions(), api.notifications(), api.homeSummary(churchId), api.weekActivity(churchId).catch(() => null),
+    api.attendanceDays(churchId, 8).catch(() => []), api.followupSummary(churchId).catch(() => []), api.servicesList(churchId, addDays(today(), -14), today()).catch(() => []), canEdit ? api.obreroPending(churchId).catch(() => []) : []]);
   const noRoll = recent.filter((s) => !s.roll_taken && s.can_edit).slice(0, 2);
   const fPending = fsum.reduce((a, x) => a + x.pending, 0), fOverdue = fsum.reduce((a, x) => a + x.overdue, 0);
   const last = days.at(-1), lastN = last ? (last.counted || last.in_rolls + last.visitors) : 0;
@@ -132,7 +132,7 @@ export async function render(view, app) {
   const mySugg = sugg.filter((s) => s.church_id === churchId);
   const miss = sum.missing || {};
   const missing = [["birth", "missBirth"], ["phone", "missPhone"], ["society", "missSociety"]].filter(([k]) => miss[k] > 0);
-  const todo = vacant.length + mySugg.length + missing.length + circ.length + noRoll.length + (fOverdue && app.leadsChurch(churchId) ? 1 : 0);
+  const todo = vacant.length + mySugg.length + missing.length + circ.length + noRoll.length + (fOverdue && app.leadsChurch(churchId) ? 1 : 0) + (obPend.length ? 1 : 0);
   const dot = document.getElementById("bell-dot"); if (dot) dot.hidden = !notes.length;
   setHTML(view, html`
     ${regions.length ? modeBar(app, "church", app.orgName(regions.find((o) => o.id === store(REGION_KEY)) ? store(REGION_KEY) : regions[0].id)) : ""}
@@ -151,6 +151,7 @@ export async function render(view, app) {
           ${vacant.slice(0, 6).map(([title, org]) => html`<li><span class="who"><strong>${t("vacantPos", { pos: t("pos_" + title) })}</strong><small>${app.orgName(org)}</small></span>${app.canAppointBoard() ? html`<a class="btn soft" href="#/personas/directiva">${t("assign")}</a>` : ""}</li>`)}
           ${vacant.length > 6 ? html`<li><span class="muted small">${t("andMore", { n: vacant.length - 6 })}</span><a class="btn ghost" href="#/personas/directiva">${t("seeAll")}</a></li>` : ""}
           ${mySugg.map((s) => html`<li><span class="who"><strong>${s.person_name} · ${s.age}</strong><small>${s.reason}</small></span><a class="btn soft" href="#/personas/miembros/${s.person_id}">${t("review")}</a></li>`)}
+          ${obPend.length ? html`<li id="ob-todo"><span class="who"><strong>${t("obPendLine", { n: obPend.length })}</strong><small>${t("missHelp")}</small></span><a class="btn soft" href="#/obreros/directorio-obreros">${t("complete")}</a></li>` : ""}
           ${missing.map(([k, key]) => html`<li><span class="who"><strong>${t(key, { n: miss[k] })}</strong><small>${t("missHelp")}</small></span>${canEdit ? html`<a class="btn soft" href="#/personas/miembros?falta=${k}">${t("complete")}</a>` : ""}</li>`)}
         </ul>` : empty(t("allGood"))}</div>
       <div class="card glass"><h2>${t("thisWeek")}</h2>
@@ -167,7 +168,8 @@ export async function render(view, app) {
         <a class="btn ghost" href="#/informes/historial">${t("seeHistory")}</a></div>
     </section>`);
   if (regions.length) wireMode(view, app);
-  if (canEdit) { holidayLine(view, churchId); obreroLine(view, app, churchId); }
+  const ot = $("#ob-todo a", view); if (ot) ot.addEventListener("click", () => { app.obScope = churchId; });
+  if (canEdit) holidayLine(view, churchId);
 }
 
 // a holiday board that is open shows a line on Inicio (Cultos › Fiestas)

@@ -220,6 +220,7 @@ const gone = (page) => page.waitForFunction(() => !document.querySelector("dialo
   await page.waitForFunction(() => document.querySelector("#ob-pending").textContent.includes("falta desde cuándo"));
   check("jerarquía saved without inventing a date", (await calls(page, "obrero_save"))[0].p_since === null);
   await page.goto(base + "/?practica=1&role=zone#/inicio"); await page.waitForSelector("#ob-line"); check("Inicio shows the pending line", true);
+  await page.click('[data-go="o-lodi"]'); await page.waitForSelector("#ob-todo"); check("a church's Inicio has it in its to-do list", (await page.locator("#ob-todo").count()) === 1 && !(await page.locator("#ob-line").count()));
   check("pending details: no errors", !errors.length, errors.join(" | ")); }
 
 await browser.close(); srv.close();
