@@ -210,6 +210,18 @@ const gone = (page) => page.waitForFunction(() => !document.querySelector("dialo
   await page.waitForFunction(() => document.querySelector("#view .badge") && document.querySelector("#view .badge").textContent.includes("Vigente"));
   check("El Salvador: one signature starts the suspension", true); check("suspensions (El Salvador): no errors", !errors.length, errors.join(" | ")); }
 
+// H. Details to complete: jerarquía and start date
+{ const { page, errors } = await open("practica=1&role=zone", "#/obreros/directorio-obreros"); await page.waitForSelector("#ob-pending");
+  check("zone sees both kinds of pending detail", (await page.locator("#ob-pending [data-pend]").count()) === 2);
+  await page.click('[data-pend="p-pedro"]'); await page.waitForSelector("#ob-comp"); check("a missing date does not ask for the jerarquía again", !(await page.locator("#ob-comp [name=rank]").count()));
+  await page.fill("#ob-comp [name=since]", "2020-03-01"); await page.click("#ob-comp button.primary"); await gone(page); await page.waitForFunction(() => document.querySelectorAll("#ob-pending [data-pend]").length === 1);
+  check("the confirmed date is saved", (await calls(page, "obrero_since_set"))[0].p_since === "2020-03-01");
+  await page.click("#ob-pending [data-pend]"); await page.waitForSelector("#ob-comp [name=rank]"); await page.selectOption("#ob-comp [name=rank]", "laico"); await page.click("#ob-comp button.primary"); await gone(page);
+  await page.waitForFunction(() => document.querySelector("#ob-pending").textContent.includes("falta desde cuándo"));
+  check("jerarquía saved without inventing a date", (await calls(page, "obrero_save"))[0].p_since === null);
+  await page.goto(base + "/?practica=1&role=zone#/inicio"); await page.waitForSelector("#ob-line"); check("Inicio shows the pending line", true);
+  check("pending details: no errors", !errors.length, errors.join(" | ")); }
+
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);

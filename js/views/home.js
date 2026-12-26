@@ -95,7 +95,7 @@ async function regionHome(view, app, regions) {
           <td class="num">${c.avg_att ?? "—"}${trend(c)}</td><td class="num">${c.circ_pending || "—"}</td><td>${c.vacant.length ? vacName(c) : "—"}</td></tr>`)}</tbody></table></div>` : empty(t("noChurchesHere"))}
     </section>`);
   wireMode(view, app);
-  holidayLine(view, region);
+  holidayLine(view, region); obreroLine(view, app, region);
   const sel = $("#region", view); if (sel) sel.addEventListener("change", () => { store(REGION_KEY, sel.value); render(view, app); });
   const go = (id) => { store(MODE_KEY, "church"); app.setChurch(id); };
   $$("[data-go]", view).forEach((el) => { el.addEventListener("click", () => go(el.dataset.go)); if (el.tagName === "TR") el.addEventListener("keydown", (e) => { if (e.key === "Enter") go(el.dataset.go); }); });
@@ -167,8 +167,18 @@ export async function render(view, app) {
         <a class="btn ghost" href="#/informes/historial">${t("seeHistory")}</a></div>
     </section>`);
   if (regions.length) wireMode(view, app);
-  if (canEdit) holidayLine(view, churchId);
+  if (canEdit) { holidayLine(view, churchId); obreroLine(view, app, churchId); }
 }
 
 // a holiday board that is open shows a line on Inicio (Cultos › Fiestas)
 const holidayLine = (view, org) => import("./holidays.js").then((m) => m.banner(view, org)).catch(() => {});
+
+// obreros whose jerarquía or date still has to be confirmed (Obreros › Directorio)
+async function obreroLine(view, app, org) {
+  const at = location.hash, n = (await api.obreroPending(org).catch(() => [])).filter((p) => p.can_edit).length;
+  if (!n || location.hash !== at || $("#ob-line", view)) return;
+  const p = document.createElement("p"); p.className = "note"; p.id = "ob-line";
+  setHTML(p, html`<strong>${t("obPendLine", { n })}</strong> <a href="#/obreros/directorio-obreros">${t("complete")}</a>`);
+  p.querySelector("a").addEventListener("click", () => { app.obScope = org; });
+  const kpis = $(".kpis", view); if (kpis) kpis.after(p);
+}

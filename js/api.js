@@ -232,6 +232,8 @@ export async function financeLink(positionId) {
 export const obrerosList = (org) => rpc("obreros_list", { p_org: org });
 export const obreroCandidates = (church) => rpc("obrero_candidates", { p_church: church });
 export const obreroSave = (person, rank, since, notes) => rpc("obrero_save", { p_person: person, p_rank: rank, p_since: since || null, p_notes: notes || null });
+export const obreroPending = (org) => rpc("obrero_pending", { p_org: org });
+export const obreroSinceSet = (person, since) => rpc("obrero_since_set", { p_person: person, p_since: since });
 export const obreroFile = (person) => rpc("obrero_file", { p_person: person });
 export const promotionsList = (org) => rpc("promotions_list", { p_org: org });
 export const promotionRequest = (person, reason) => rpc("promotion_request", { p_person: person, p_reason: reason || null });

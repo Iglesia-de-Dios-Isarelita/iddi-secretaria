@@ -19,7 +19,7 @@ export async function render(view, app) {
     ${credential(app.me)}
     <section class="card glass"><h2>${t("myRank")}</h2>
       <div class="ladder">${RANKS.map((r, i) => html`<span class="rung${i === at ? " on" : i > at ? " off" : ""}"${i === at ? ' aria-current="step"' : ""}>${rankLabel(r)}</span>`)}</div>
-      <p class="muted">${t("rankSince", { rank: rankLabel(app.me.rank), d: fmtDate(app.me.since) })}</p>
+      <p class="muted">${app.me.since ? t("rankSince", { rank: rankLabel(app.me.rank), d: fmtDate(app.me.since) }) : rankLabel(app.me.rank)}</p>
       ${promo ? html`<p class="note">${t("promotionNow")}: ${rankLabel(promo.from_rank)} → ${rankLabel(promo.to_rank)}</p>` : ""}
       ${(f.ranks || []).length ? html`<h3 class="sub-h">${t("rankHistory")}</h3><ul class="list">${f.ranks.map((r) => html`<li><div><strong>${rankLabel(r.rank)}</strong><small>${fmtDate(r.from_date)}${r.note ? " · " + r.note : ""}</small></div></li>`)}</ul>` : ""}
     </section>

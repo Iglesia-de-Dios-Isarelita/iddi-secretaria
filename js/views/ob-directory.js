@@ -9,9 +9,13 @@ import { RANKS, rankLabel, badge, scopeOf, scopePicker, dateLine, kv, sign } fro
 
 export async function render(view, app) {
   const scope = scopeOf(app);
-  const rows = await api.obrerosList(scope);
+  const [rows, pend] = await Promise.all([api.obrerosList(scope), api.obreroPending(scope).catch(() => [])]);
   const canRegister = app.churches().some((c) => app.canEdit(c.id));
-  setHTML(view, html`<section class="card glass stack">
+  setHTML(view, html`${pend.length ? html`<section class="card glass stack" id="ob-pending"><h2>${t("obPendTitle")} <span class="badge warn">${pend.length}</span></h2>
+    <p class="muted small">${t("obPendHelp")}</p>
+    <ul class="list">${pend.map((p) => html`<li><span class="who"><strong>${p.name}</strong><small>${p.church} · ${p.need === "rank" ? t("obNeedRank") : `${rankLabel(p.rank)} · ${t("obNeedSince")}`}${p.phone ? " · " + p.phone : ""}</small></span>
+      ${p.can_edit ? html`<button type="button" class="btn soft" data-pend="${p.person_id}" aria-label="${t("complete")} · ${p.name}">${t("complete")}</button>` : ""}</li>`)}</ul></section>` : ""}
+  <section class="card glass stack">
     <div class="row between wrap">${scopePicker(app, () => render(view, app))}
       ${canRegister ? html`<button type="button" class="primary" id="ob-add">${t("obRegister")}</button>` : ""}</div>
     ${rows.length ? html`<div class="table-wrap"><table><thead><tr><th>${t("name")}</th><th>${t("churchWord")}</th><th>${t("obRank")}</th><th>${t("obSince")}</th><th>${t("status")}</th><th><span class="visually-hidden">${t("actions")}</span></th></tr></thead>
@@ -24,7 +28,24 @@ export async function render(view, app) {
   </section>`);
   const add = $("#ob-add", view);
   if (add) add.addEventListener("click", () => register(app, () => render(view, app)));
+  $$("[data-pend]", view).forEach((b) => b.addEventListener("click", () => complete(pend.find((p) => p.person_id === b.dataset.pend), () => render(view, app))));
   $$("[data-file]", view).forEach((b) => b.addEventListener("click", () => openFile(app, rows.find((r) => r.person_id === b.dataset.file), () => render(view, app))));
+}
+
+// A pending jerarquía or date: the local or zone Secretaría writes what it has confirmed; the date may wait.
+function complete(p, done) {
+  const rank = p.need === "rank";
+  const m = modal(p.name, html`<form class="stack" id="ob-comp">
+    <p class="muted small">${p.church}${rank ? "" : " · " + rankLabel(p.rank)}</p>
+    ${rank ? field(t("obRank"), html`<select name="rank" required>${options(RANKS.map((r) => [r, rankLabel(r)]), "", t("obPickRank"))}</select>`) : ""}
+    ${field(t("obSinceRank"), rank ? html`<input type="date" name="since" max="${todayISO()}">` : html`<input type="date" name="since" max="${todayISO()}" required>`)}
+    ${rank ? html`<p class="muted small">${t("obSinceLater")}</p>` : ""}
+    <p class="error-box" role="alert" hidden></p>
+    <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`);
+  const f = $("#ob-comp", m.el), err = $(".error-box", f);
+  f.addEventListener("submit", async (e) => { e.preventDefault(); err.hidden = true;
+    try { if (rank) await api.obreroSave(p.person_id, f.rank.value, f.since.value, ""); else await api.obreroSinceSet(p.person_id, f.since.value); m.close(); toast(t("obCompleted")); done(); }
+    catch (x) { err.textContent = friendlyError(x, t); err.hidden = false; } });
 }
 
 async function register(app, done) {
@@ -35,7 +56,8 @@ async function register(app, done) {
     ${editable.length > 1 ? field(t("churchWord"), html`<select name="church">${options(editable.map((c) => [c.id, c.name]), church)}</select>`) : ""}
     ${field(t("obPerson"), html`<select name="person" required></select>`)}
     ${field(t("obRank"), html`<select name="rank">${options(RANKS.slice(1).map((r) => [r, rankLabel(r)]), "ayuda")}</select>`)}
-    ${field(t("obSince"), html`<input type="date" name="since" value="${todayISO()}" max="${todayISO()}">`)}
+    ${field(t("obSince"), html`<input type="date" name="since" max="${todayISO()}">`)}
+    <p class="muted small">${t("obSinceLater")}</p>
     ${field(t("obNotes"), html`<textarea name="notes" rows="2" maxlength="500"></textarea>`)}
     <p class="error-box" role="alert" hidden></p>
     <div class="row end"><button type="button" data-close>${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`);
