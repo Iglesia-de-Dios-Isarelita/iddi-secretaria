@@ -83,7 +83,8 @@ function wireWho(root) {
 const readWho = (w) => { const v = $("[data-who-sel]", w).value; return v === VISIT ? { person: "", name: $("[data-who-txt]", w).value.trim() } : { person: v, name: "" }; };
 
 async function serviceForm(app, churchId, row, canEdit, onDone, soc = null) {
-  const people = await api.servicePeople(churchId, soc).catch(() => []);
+  let people;
+  try { people = await api.servicePeople(churchId, soc); } catch (x) { return toast(friendlyError(x, t), "error"); }   // never open a form that could not be saved whole
   const socs = app.societiesOf(churchId).filter((o) => o.kind === "society");
   const own = soc ? (app.byId.get(soc) || {}).subtype : null;   // a sociedad starts on its own kind of service
   const r = row || { service_date: today(), service_type: TYPES.includes(own) ? own : new Date().getDay() === 6 ? "sabado" : "especial", citations: [], men: 0, women: 0, youth: 0, children: 0, visitors: 0 };
