@@ -146,7 +146,8 @@ const sees = (g, id) => { const r = app.roles(); if (r.itOnly) return IT_ONLY.ha
   const f = SEES[`${g.id}/${id}`] || SEES[`${g.id}/*`]; return f ? f(r) : true; };
 // A group shows when it has a section this person sees (or, without sections, when it is not hidden).
 const groupShown = (g) => (g.subs.length ? visibleSubs(g).length > 0 : !g.hidden);
-const visibleSubs = (g) => g.subs.filter(([id]) => sees(g, id))
+// a sociedad's officer sees his own structure under "Sociedades"
+const visibleSubs = (g) => g.subs.filter(([id]) => sees(g, id)).map((x) => (x[0] === "sociedades" && app.roles().societyOnly ? [x[0], "sMyBoard", x[2]] : x))
   .map((x, i) => [x, i]).sort((a, b) => (a[0][2] > 1) - (b[0][2] > 1) || a[1] - b[1]).map(([x]) => x);
 const soonList = (vs, item) => { const now = vs.filter((x) => x[2] <= 1), later = vs.filter((x) => x[2] > 1);
   return html`${now.map(item)}${later.length ? html`<span class="soon-head" aria-hidden="true">${t("comingSoon")}</span>${later.map(item)}` : ""}`; };

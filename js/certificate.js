@@ -13,8 +13,12 @@ const width = (s, size, bold) => { const tb = bold ? WB : W; let w = 0; for (con
 const NAVY = [0.059, 0.165, 0.361], INK = [0.059, 0.09, 0.165], MUTED = [0.36, 0.39, 0.47], LINE = [0.8, 0.84, 0.9];
 const col = (c, stroke) => `${c.map((v) => v.toFixed(3)).join(" ")} ${stroke ? "RG" : "rg"}`;
 
-class Doc {
-  constructor() { this.ops = []; this.imgs = []; }
+export { NAVY, INK, MUTED, width as textWidth };
+export class Doc {
+  constructor() { this.pages = [this.ops = []]; this.imgs = []; }
+  newPage() { this.pages.push(this.ops = []); }
+  /** A small line at the bottom of every page: fn(page, pages) returns the text. */
+  footer(fn) { this.pages.forEach((ops, i) => { this.ops = ops; const s = fn(i + 1, this.pages.length); if (s) this.text(306, 44, s, 9, false, "center", MUTED); }); }
   text(x, y, s, size = 11, bold = false, align = "left", c = INK) {
     const tx = align === "right" ? x - width(s, size, bold) : align === "center" ? x - width(s, size, bold) / 2 : x;
     this.ops.push(`${col(c)} BT /${bold ? "F2" : "F1"} ${size} Tf ${tx.toFixed(2)} ${y.toFixed(2)} Td (${esc(enc(s))}) Tj ET`);
@@ -29,11 +33,11 @@ class Doc {
     const f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
     const f2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
     const ims = this.imgs.map((g, i) => [`Im${i + 1}`, add(`<< /Type /XObject /Subtype /Image /Width ${g.w} /Height ${g.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${g.data.length} >>\nstream\n${g.data}\nendstream`)]);
-    const body = this.ops.join("\n");
+    const kids = this.pages.map((ops) => { const body = ops.join("\n");
     const c = add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
-    const page = add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${ims.length ? ` /XObject << ${ims.map(([n, id]) => `/${n} ${id} 0 R`).join(" ")} >>` : ""} >> /Contents ${c} 0 R >>`);
+    return add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${ims.length ? ` /XObject << ${ims.map(([n, id]) => `/${n} ${id} 0 R`).join(" ")} >>` : ""} >> /Contents ${c} 0 R >>`); });
     objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-    objs[pagesId - 1] = `<< /Type /Pages /Kids [${page} 0 R] /Count 1 >>`;
+    objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
     let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"; const offs = [];
     objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
     const xref = out.length;

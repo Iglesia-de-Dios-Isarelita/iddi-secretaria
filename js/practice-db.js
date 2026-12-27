@@ -362,12 +362,13 @@ const RPC = {
   minute_save: (a) => { const p = a.p; window.__MOCK.calls.push(["minute", p]); const org = p.id ? minutes.find((m) => m.id === p.id).organization_id : p.organization_id;
     if (!managed.has(org) && !myPositions.some((x) => x.organization_id === org)) return err("Not allowed"); if (!p.meeting_date) return err("Choose the date"); if (p.meeting_date > dAdd(0)) return err("Record it after it happens");
     let m = p.id && minutes.find((x) => x.id === p.id); if (!m) { m = { id: id("mn"), organization_id: org }; minutes.push(m); }
-    Object.assign(m, { meeting_date: p.meeting_date, title: p.title, attendees: p.attendees, body: p.body });
+    Object.assign(m, { meeting_date: p.meeting_date, title: p.title, attendees: p.attendees, body: p.body, present: p.present || [], details: p.details || {} });
     const kind = (orgs.find((o) => o.id === org) || {}).kind, pre = kind === "church" ? "AL" : kind === "society" ? "AS" : "AD", yr = p.meeting_date.slice(0, 4);
     for (const g of p.agreements || []) { if (g.id) { const x = agreements.find((y) => y.id === g.id); if (x && x.status === "vigente") x.body = g.body; continue; }
       const n = agreements.filter((y) => y.organization_id === org && y.number.startsWith(pre + "-" + yr)).length + 1;
       agreements.push({ id: id("ag"), minute_id: m.id, organization_id: org, number: `${pre}-${yr}-${String(n).padStart(3, "0")}`, body: g.body, status: "vigente" }); }
     return ok(m.id); },
+  minute_docs: (a) => ok(minutes.filter((m) => m.organization_id === a.p_org).map((m) => ({ id: m.id, present: m.present || [], details: m.details || {} }))),
   minute_remove: (a) => { window.__MOCK.calls.push(["minute_remove", a]); const m = minutes.find((x) => x.id === a.p_id); if (agreements.some((g) => g.minute_id === m.id && g.status !== "vigente")) return err("This record has agreements already fulfilled or repealed"); m.removed = true; return ok(null); },
   agreement_status: (a) => { window.__MOCK.calls.push(["agreement", a]); if (a.p_status === "derogado" && !(a.p_note || "").trim()) return err("Say why it was repealed");
     Object.assign(agreements.find((g) => g.id === a.p_id), { status: a.p_status, status_note: a.p_note }); return ok(null); },
@@ -470,7 +471,7 @@ const RPC = {
   position_end: (a) => { if (!a.p_reason) return err("Enter the reason"); positions.find((p) => p.id === a.p_id).end_date = "today"; return ok(null); },
   directory: (a) => {
     const inScope = a.p_scope ? new Set(desc(a.p_scope)) : null;
-    return ok(positions.filter((p) => !p.end_date).filter((p) => { const o = orgs.find((x) => x.id === p.organization_id); return (!a.p_subtype || o.subtype === a.p_subtype) && (!inScope || inScope.has(o.id)); })
+    return ok(positions.filter((p) => !p.end_date).filter((p) => { const o = orgs.find((x) => x.id === p.organization_id); return (role !== "society" || (o.subtype === "juvenil" && ["encargado", "lider", "secretario", "tesorero"].includes(p.title))) && (!a.p_subtype || o.subtype === a.p_subtype) && (!inScope || inScope.has(o.id)); })
       .map((p) => { const o = orgs.find((x) => x.id === p.organization_id); const ch = o.kind === "church" ? o : orgs.find((x) => x.id === o.parent_id);
         return { position_id: p.id, person_name: name(p.person_id), title: p.title, custom_title: p.custom_title || null, contact_email: p.contact_email || null, organization_id: o.id, org_name: o.name, org_kind: o.kind, subtype: o.subtype, church_name: ch && ch.kind === "church" ? ch.name : null, zone_name: "Zona Suroeste", country_name: "Administración Nacional Estados Unidos" }; }));
   },
@@ -684,6 +685,28 @@ const RPC = {
   });
 }
 
+// ---- structure of a sociedad ----
+{
+  const props = [], now = () => new Date().toISOString(), lead = (x) => (x === "lider" ? "encargado" : x), same = (a, b) => lead(a.title) === lead(b.title) && (a.title !== "otro" || (a.custom_title || "").toLowerCase() === (b.custom_title || "").toLowerCase());
+  const mine = (org) => myPositions.some((p) => p.organization_id === org), done = {}, me = role === "society" ? "Ana Morales" : role === "enc" ? "Daniel Pérez" : "Salomón Hernández";
+  if (window.__PRACTICE) { const j = (f) => (people.find((p) => p.first_name === f && p.church_id === "o-oak") || {}).id;
+    if (role !== "society") props.push({ id: "bp-1", organization_id: "s-oakland-juvenil", person_id: j("Sara"), title: "tesorero", custom_title: null, status: "pending", proposed_name: "Ana Morales", proposed_at: now() }, { id: "bp-2", organization_id: "s-oakland-juvenil", person_id: j("Gabriel"), title: "otro", custom_title: "Departamento social", status: "pending", proposed_name: "Ana Morales", proposed_at: now() });
+    positions.push({ id: "pos-esp", person_id: j("Karla"), organization_id: "s-oakland-juvenil", title: "otro", custom_title: "Departamento espiritual" });
+    minutes.push({ id: "mn-j", organization_id: "s-oakland-juvenil", meeting_date: dAdd(-9), title: "Reunión de la directiva", attendees: "", body: "Se revisaron las actividades del mes y se repartieron las responsabilidades.\nSe habló de visitar a los jóvenes que no han venido.", details: { start_time: "14:00", end_time: "15:10", place: "el salón de la iglesia", presides: "Jonathan Flores", secretary: "Ana Morales", prayer_open: "Luis Castro", prayer_close: "Karla Flores", agenda: "Culto juvenil de enero\nVisitas", next_date: dAdd(21) },
+      present: [{ person: j("Jonathan"), name: "Jonathan Flores", role: "Encargado", grp: "directiva" }, { person: "p-ana", name: "Ana Morales", role: "Secretario", grp: "directiva" }, { person: "p-luis", name: "Luis Castro", grp: "miembro" }, { name: "Hno. Abel Torres (visita)", grp: "otro" }] });
+    agreements.push({ id: "ag-j", minute_id: "mn-j", organization_id: "s-oakland-juvenil", number: "AS-" + dAdd(-9).slice(0, 4) + "-001", body: "Visitar a dos jóvenes cada semana.", status: "vigente" }); }
+  const put = (p) => { positions.filter((x) => x.organization_id === p.organization_id && !x.end_date && same(x, p)).forEach((x) => { x.end_date = "today"; }); positions.push({ id: id("posn"), ...p });
+    const h = positions.filter((x) => x.organization_id === p.organization_id && !x.end_date).map((x) => lead(x.title)); if (!done[p.organization_id] && ["encargado", "secretario", "tesorero"].every((k) => h.includes(k))) { done[p.organization_id] = now(); notifications.unshift({ id: id("n"), organization_id: "o-oak", title: "Directiva completa: " + orgN(p.organization_id), body: "", created_at: now() }); } };
+  Object.assign(RPC, {
+    board_get: (a) => { if (!managed.has(a.p_org) && !mine(a.p_org)) return err("Not allowed"); const o = orgs.find((x) => x.id === a.p_org), can = canAppoint(a.p_org, "secretario");
+      return ok({ id: o.id, name: o.name, kind: o.kind, completed_at: done[o.id] || null, can_name: can, can_name_leader: canAppoint(a.p_org, "encargado"), can_propose: !can && mine(a.p_org), can_decide: canAppoint(a.p_org, "encargado"),
+        held: positions.filter((p) => p.organization_id === o.id && !p.end_date).map((p) => ({ position_id: p.id, person_id: p.person_id, person: name(p.person_id), title: p.title, custom_title: p.custom_title || null, contact_email: p.contact_email || null })), proposals: props.filter((p) => p.organization_id === o.id && ["pending", "rejected"].includes(p.status)).map((p) => ({ ...p, person: name(p.person_id), by: p.proposed_name })) }); },
+    board_pending: (a) => (managed.has(a.p_church) ? ok(props.filter((p) => p.status === "pending" && (orgs.find((o) => o.id === p.organization_id) || {}).parent_id === a.p_church).map((p) => ({ ...p, org_name: orgN(p.organization_id), person: name(p.person_id), by_name: p.proposed_name, now_person: null, can_decide: canAppoint(p.organization_id, "encargado") }))) : err("Not allowed")),
+    board_set: (a) => { const p = a.p; window.__MOCK.calls.push(["board_set", p]); const can = canAppoint(p.organization_id, p.title); if (!can && (!mine(p.organization_id) || p.title === "encargado")) return err("Not allowed");
+      props.filter((x) => x.organization_id === p.organization_id && ["pending", "rejected"].includes(x.status) && same(x, p)).forEach((x) => { x.status = "replaced"; }); if (can) { put(p); return ok("named"); } props.push({ id: id("bp"), ...p, status: "pending", proposed_name: me, proposed_at: now() }); return ok("proposed"); },
+    board_decide: (a) => { window.__MOCK.calls.push(["board_decide", a]); const p = props.find((x) => x.id === a.p_id); if (!canAppoint(p.organization_id, "encargado")) return err("Not allowed"); if (!a.p_ok && !a.p_note) return err("Enter the reason"); Object.assign(p, { status: a.p_ok ? "approved" : "rejected", note: a.p_note }); if (a.p_ok) put({ person_id: p.person_id, organization_id: p.organization_id, title: p.title, custom_title: p.custom_title }); return ok(null); },
+  });
+}
 // ---- schedule (Programa) and official letters ----
 {
   const OBR = ["p-me", "p-dan", "p-luis", "p-pedro", "p-osc", "p-rene"], par = (i) => (orgs.find((o) => o.id === i) || {}).parent_id, kind = (i) => (orgs.find((o) => o.id === i) || {}).kind, P = (i) => people.find((p) => p.id === i), now = () => new Date().toISOString();

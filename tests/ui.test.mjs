@@ -168,8 +168,8 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("master run: no errors", !errors.length, errors.join(" | ")); }
 
 // 6 Society secretary
-{ const { page, errors } = await open("role=society", "#/personas/miembros"); await page.waitForSelector("[data-org]");
-  check("society secretary lands on her own society, not the church member list", (await page.locator("[data-org]").count()) === 1 && (await page.locator("#tbl").count()) === 0);
+{ const { page, errors } = await open("role=society", "#/personas/miembros"); await page.waitForSelector("[data-own] .bd-card");
+  check("society secretary lands on her own society, not the church member list", (await page.locator("[data-own]").count()) === 1 && (await page.locator("#tbl").count()) === 0);
   check("society secretary's menu: no Obreros, Correspondencia or Informes", !(await page.isVisible('.side [data-group="obreros"]')) && !(await page.isVisible('.side [data-group="correspondencia"]')) && !(await page.isVisible('.side [data-group="informes"]')));
   check("society run: no errors", !errors.length, errors.join(" | ")); }
 
@@ -558,6 +558,24 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("and back to Mis predicaciones", true);
   check("preacher page: no errors", !errors.length, errors.join(" | ")); }
 
+// the structure of a sociedad: the secretary chooses, the Encargado local approves; the directory shows only her kind
+{ const { page, errors } = await open("practica=1&role=society", "#/personas/sociedades"); await page.waitForSelector(".bd-card");
+  check("structure: the menu says Estructura, not Sociedades y departamentos", (await page.textContent("#page-title")).startsWith("Estructura") && !(await page.textContent(".side")).includes("Sociedades y departamentos"));
+  check("structure: the Encargado is not hers to choose", !(await page.locator(".bd-row.one [data-set]").count()) && (await page.locator(".bd-row.two [data-set]").count()) === 2);
+  await page.locator(".bd-card", { hasText: "Tesorero" }).locator("[data-set]").click(); await page.selectOption("dialog [name=person]", { label: "Sara Martínez" }); await page.click("dialog #bf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  await page.waitForFunction(() => document.querySelector("#bd-host").textContent.includes("Espera aprobación: Sara Martínez")); check("structure: her choice waits for approval", (await page.locator(".bd-card", { hasText: "Tesorero" }).textContent()).includes("Vacante"));
+  await page.click("#bd-new"); await page.selectOption("dialog [name=which]", "__write"); await page.fill("dialog [name=custom]", "Departamento de música"); await page.selectOption("dialog [name=person]", { label: "Luis Castro" }); await page.click("dialog #bf [type=submit]"); await page.waitForFunction(() => document.querySelector("#bd-host").textContent.includes("Departamento de música"));
+  check("structure: optional department with its own name", (await calls(page, "board_set"))[1].custom_title === "Departamento de música");
+  await page.evaluate(() => { location.hash = "#/personas/directorio"; }); await page.waitForSelector("#res td"); const dir = await page.textContent("#res");
+  check("directory of a sociedad: only Sociedad Juvenil, other churches included", dir.includes("Lodi") && !dir.includes("Femenil") && !dir.includes("Suplente") && !(await page.locator("select[name=subtype]").count()) && (await page.locator("select[name=scope] option").count()) === 2);
+  check("structure society run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=enc", "#/personas/sociedades"); await page.waitForSelector("#bd-pending");
+  await page.locator("#bd-pending li", { hasText: "Sara" }).locator("[data-yes]").click(); await page.waitForFunction(() => document.querySelectorAll("#bd-pending li").length === 1);
+  await page.click("#bd-pending [data-no]"); await page.fill("dialog [name=reason]", "Ya tiene otro cargo"); await page.click("dialog #rf [type=submit]"); await page.waitForFunction(() => !document.querySelector("#bd-pending"));
+  await page.click('[data-org="s-oakland-juvenil"]'); await page.waitForSelector("dialog .bd-card"); check("structure: the Encargado local approves and sees it complete", (await page.locator("dialog .bd-row.two").textContent()).includes("Sara Martínez") && /Directiva completa|Board complete/.test(await page.textContent("dialog")));
+  check("structure enc run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page } = await open("practica=1&role=local", "#/personas/sociedades"); await page.waitForSelector("#bd-pending"); check("structure: the Secretario local sees what waits but does not approve", !(await page.locator("#bd-pending [data-yes]").count())); }
+
 // 20 minutes and agreements
 { const { page, errors } = await open("practica=1&role=local", "#/cultos/actas"); await page.waitForSelector(".minute");
   check("board minutes listed and marked private", (await page.textContent("#view")).includes("Junta de directiva") && (await page.textContent("#view")).includes("privadas"));
@@ -565,7 +583,7 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("minutes open with their agreements", (await page.textContent(".minute-body")).includes("-001"));
   await page.click("#new"); await page.waitForSelector("dialog[open] #mnf");
   await page.fill("dialog textarea[name=body]", "Se habló de la limpieza del templo."); await page.click("dialog #add-ag"); await page.fill("dialog .ag-row:last-child textarea", "Hacer limpieza general el primer domingo.");
-  await page.click("dialog #mnf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  await page.click("dialog #mnf [type=submit]"); await page.waitForSelector("dialog[open] .acta-doc"); check("saving opens the finished acta", (await page.textContent(".acta-doc")).includes("la directiva de la Iglesia de Oakland")); await page.click("dialog[open] [data-close]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   const mn = (await calls(page, "minute"))[0];
   check("new minutes saved with one new agreement", mn && mn.organization_id === "o-oak" && mn.agreements.length === 1 && !mn.agreements[0].id);
   await page.click('[data-tab="acuerdos"]'); await page.waitForSelector("tr[data-ag]");
@@ -577,6 +595,13 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("minutes: no errors", !errors.length, errors.join(" | ")); }
 { const { page, errors } = await open("practica=1&role=society", "#/cultos/actas"); await page.waitForSelector("#view .card");
   check("society secretary keeps her society's minutes only", !(await page.locator("#place").count()) && (await page.textContent("#view")).includes("Juvenil") && !(await page.textContent("#view")).includes("privadas"));
+  await page.click("#new"); await page.waitForSelector("dialog[open] #mnf"); check("acta: the directiva comes with its roles", /Jonathan Flores\s*Encargado/.test(await page.textContent("dialog .ac-picks")) && (await page.inputValue("dialog [name=secretary]")) === "Ana Morales");
+  await page.locator("dialog .ac-pick", { hasText: "Jonathan Flores" }).click(); await page.locator('dialog [data-present="miembro"]').first().check(); await page.check("#ac-other"); await page.fill("dialog [name=others]", "Hno. Visita Uno\nHna. Visita Dos");
+  check("acta: counts who was present", (await page.textContent("#ac-n")) === "4"); await page.fill("dialog [name=place]", "el salón"); await page.fill("dialog [name=start_time]", "14:00"); await page.fill("dialog [name=agenda]", "Campamento\nVisitas"); await page.fill("dialog [name=body]", "Se habló del campamento. ".repeat(260));
+  await page.click("dialog #mnf [type=submit]"); await page.waitForSelector("dialog[open] .acta-doc"); const doc = await page.textContent(".acta-doc");
+  check("acta: the document tells who, where and when", doc.includes("se reunió la Sociedad Juvenil de la Iglesia de Oakland") && doc.includes("Iglesia de Dios (Israelita)") && doc.includes("en el salón") && doc.includes("Jonathan Flores (Encargado)") && doc.includes("Hna. Visita Dos") && doc.includes("Campamento"));
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#ac-pdf")]); const pdf = fs.readFileSync(await dl.path(), "latin1"); fs.writeFileSync("/tmp/acta.pdf", pdf, "latin1");
+  check("acta: a real PDF, with more than one page when it is long", dl.suggestedFilename().startsWith("Acta-") && pdf.startsWith("%PDF") && Number(/\/Count (\d+)/.exec(pdf)[1]) >= 2);
   check("society minutes: no errors", !errors.length, errors.join(" | ")); }
 
 // 21 Soporte IT (like Finance): only Accesos and Estructura; names people in charge without opening the member list

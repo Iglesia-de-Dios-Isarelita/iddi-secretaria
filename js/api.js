@@ -185,6 +185,12 @@ export const dutyDays = (church, society, from, to) => rpc("duty_days", { p_chur
 export const dutiesList = (org, from, to) => rpc("duties_list", { p_org: org, p_from: from, p_to: to });
 export const dutiesSave = (p) => rpc("duties_save", { p });
 export const requestRoles = (org) => rpc("preacher_request_roles", { p_org: org });
+// structure of a sociedad or departamento
+export const boardGet = (org) => rpc("board_get", { p_org: org });
+export const boardSet = (p) => rpc("board_set", { p });
+export const boardPending = (church) => rpc("board_pending", { p_church: church });
+export const boardDecide = (id, ok, note) => rpc("board_decide", { p_id: id, p_ok: ok, p_note: note || null });
+export const minuteDocs = (org, year) => rpc("minute_docs", { p_org: org, p_year: year });
 // official letters
 export const lettersList = (org) => rpc("letters_list", { p_org: org });
 export const letterGet = (id, org) => rpc("letter_get", { p_id: id, p_org: org });

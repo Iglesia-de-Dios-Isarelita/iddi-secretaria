@@ -551,3 +551,21 @@ table.hb th[scope=row] small{color:var(--muted);font-size:0.75rem}
 @media(max-width:640px){.pg-role{flex:1 1 100%}.pg-bar{bottom:96px;padding:8px 10px;flex-wrap:nowrap;gap:6px}.pg-bar .row{flex-wrap:nowrap;gap:6px}.pg-bar small{display:none}.pg-bar button{padding:8px 12px;font-size:.875rem}}
 #duties li{flex-wrap:wrap}#duties .who{flex:1 1 220px}
 @media print{#print-area .pre{white-space:pre-wrap;margin:12px 0}#print-area .lt-signs{display:flex;flex-wrap:wrap;gap:32px;margin-top:40px}#print-area .lt-signs span{font-size:9.5pt;break-inside:avoid}#print-area .lt-signs img{display:block}#print-area .lt-signs b{display:block;border-top:1px solid #000;padding-top:4px;font-size:11pt}}
+
+/* Estructura of a sociedad, and the acta as a document */
+.bd{display:grid;gap:26px}.bd-row{list-style:none;margin:0;padding:0;display:grid;gap:14px;position:relative}
+.bd-row.one{justify-content:center;grid-template-columns:minmax(0,320px)}.bd-row.two{justify-content:center;grid-template-columns:repeat(2,minmax(0,320px))}.bd-row.more{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));padding-top:22px;border-top:1px dashed var(--line)}
+.bd-row.one::after{content:"";position:absolute;left:50%;top:100%;height:26px;width:2px;background:var(--line)}
+.bd-card{border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:6px;align-content:start;background:var(--surface);justify-items:start}
+.bd-row.one .bd-card{border-color:var(--blue);background:var(--blue-soft)}.bd-card.empty{border-style:dashed}.bd-card.empty strong{color:var(--muted);font-weight:500}
+.bd-role{font-size:.8125rem;color:var(--blue-ink);font-weight:600}.bd-card small{color:var(--muted);overflow-wrap:anywhere}.bd-card .badge{white-space:normal}
+.bd-add{display:grid;gap:6px;align-content:center;justify-items:center;text-align:center;border:2px dashed var(--line);border-radius:16px;padding:14px;min-height:96px}.bd-add button{border:0;background:none;color:var(--blue-ink);font-weight:600;cursor:pointer;min-height:44px}.bd-add small{color:var(--muted)}
+@media(max-width:560px){.bd-row.two{grid-template-columns:1fr}.bd-row.one{grid-template-columns:1fr}}
+.ac-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.ac-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px}.ac-picks.scroll{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.ac-pick{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.ac-pick[hidden]{display:none}.ac-pick small{display:block;color:var(--muted)}.ac-pick input{flex:none;width:18px;height:18px}
+.acta-doc{background:#fff;color:#0f172a;border:1px solid var(--line);border-radius:6px;padding:clamp(20px,6vw,56px);line-height:1.6;max-width:760px;margin:0 auto;overflow-wrap:anywhere}
+.acta-doc header{display:flex;gap:16px;align-items:center;border-bottom:2px solid #1E3A8A;padding-bottom:12px;margin-bottom:20px}.acta-doc header b,.acta-doc header span{display:block}.acta-doc header b{color:#1E3A8A;font-size:1.0625rem}.acta-doc header span,.acta-doc .ac-sub{color:#475569}
+.acta-doc h1{font-size:1.375rem;text-align:center;margin:0;color:#1E3A8A}.acta-doc .ac-sub{text-align:center;margin:2px 0 18px}.acta-doc h2{font-size:1rem;margin:18px 0 4px;color:#1E3A8A}.acta-doc p{margin:0 0 8px;color:#0f172a}
+.acta-doc .ac-signs{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:64px}.acta-doc .ac-signs span{border-top:1px solid #0f172a;padding-top:6px;text-align:center;color:#475569;font-size:.875rem}.acta-doc .ac-signs b{display:block;color:#0f172a}
+@media print{#print-area .acta-doc{border:0;padding:0;max-width:none}#print-area .acta-doc h2{break-after:avoid}#print-area .ac-signs{break-inside:avoid}}

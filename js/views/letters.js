@@ -89,7 +89,7 @@ async function openLetter(app, id, org, done) {
 function printLetter(l) {
   const area = document.createElement("section"); area.id = "print-area"; area.className = "print-minute";
   const day = new Intl.DateTimeFormat(getLang() === "es" ? "es-US" : "en-US", { dateStyle: "long" }).format(new Date(l.approved_at));
-  area.innerHTML = `<header><img src="assets/logo-navy.png" alt="" width="90"><div><h1>${esc(t("church"))}</h1><p>${esc(l.origin)} · ${esc(l.number)} · ${esc(day)}</p></div></header>
+  area.innerHTML = `<header><img src="assets/logo-navy.png" alt="" width="90"><div><h1>Iglesia de Dios (Israelita)</h1><p>${esc(l.origin)} · ${esc(l.number)} · ${esc(day)}</p></div></header>
     ${l.addressee ? `<p><strong>${esc(l.addressee)}</strong></p>` : ""}<h2>${esc(l.title)}</h2><div class="pre">${esc(l.body)}</div>
     <div class="lt-signs">${l.steps.filter((s) => s.name).map((s) => `<span>${s.picture ? `<img src="${esc(s.picture)}" alt="" width="180" height="60">` : ""}<b>${esc(s.name)}</b>${esc(s.role || "")}<br>${esc(when(s.at))}</span>`).join("")}</div>`;
   document.body.append(area); document.body.classList.add("printing");

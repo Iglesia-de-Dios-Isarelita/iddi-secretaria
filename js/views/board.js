@@ -32,7 +32,7 @@ export async function render(view, app) {
       </ul>
       ${canBoard ? html`<div class="row end"><button type="button" class="soft" data-assign="${churchId}|otro">+ ${t("otherPosition")}</button></div>` : ""}
     </section>
-    <section class="two">${socs.map((s) => html`<div class="card glass"><h2>${s.name}</h2><ul class="list">${row(s.id, "lider", canBoard)}${row(s.id, "secretario", canBoard)}</ul></div>`)}</section>
+    <section class="two">${socs.map((s) => html`<div class="card glass"><h2>${s.name}</h2><ul class="list">${row(s.id, slot(s.id, "encargado") ? "encargado" : slot(s.id, "lider") ? "lider" : "encargado", false)}${row(s.id, "secretario", false)}${row(s.id, "tesorero", false)}</ul><div class="row end"><a class="btn soft" href="#/personas/sociedades">${t("bdSee")}</a></div></div>`)}</section>
     ${canBoard ? "" : html`<p class="note">${t("boardReadOnly")}</p>`}`);
 
   $$("[data-assign]", view).forEach((b) => b.addEventListener("click", () => {
