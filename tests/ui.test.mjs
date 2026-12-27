@@ -252,10 +252,22 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   check("attendance total adds itself up", (await page.textContent("dialog #tot")) === "33");
   await page.click("dialog [type=submit]");
   check("the first Bible citation is required", await page.isVisible("dialog[open] #sf"));
-  await page.fill("dialog [data-cite] input[name=ref]", "Efesios 2:8"); await page.click("dialog #add-cite"); await page.locator("dialog [data-cite]").nth(1).locator("input[name=ref]").fill("Tito 2:11");
+  // the verse picker: first letters, the book, the chapter, and the verses one by one
+  await page.locator("dialog [data-cite] input[name=ref]").pressSequentially("efe"); check("typing the first letters suggests the book", (await page.locator("dialog [data-cite] [role=option]").allTextContents()).join() === "Efesios");
+  await page.keyboard.press("Enter"); await page.click('dialog [data-cite] [data-n="2"]'); for (const v of [2, 5, 7, 8]) await page.click(`dialog [data-cite] [data-n="${v}"]`);
+  check("verses that are not together stay apart", (await page.inputValue("dialog [data-cite] input[name=ref]")) === "Efesios 2:2, 5, 7-8");
+  check("the usual order of the service is ready", (await page.locator("dialog [data-step]").evaluateAll((l) => l.map((x) => x.dataset.step))).join() === "canto,oracion,canto,oracion,predicacion,canto,lectura_ley");
+  await page.locator("dialog [data-step=canto] [data-text]").first().fill("Canto 25"); await page.locator("dialog [data-step=oracion] [data-who-sel]").first().selectOption("p-luis");
+  await page.locator("dialog [data-step=oracion] [data-who-sel]").nth(1).selectOption("__visit"); await page.locator("dialog [data-step=oracion] [data-who-txt]").nth(1).fill("Hno. Visita");
+  await page.locator("dialog #sup [data-who-sel]").selectOption("p-dan"); const ley = page.locator("dialog [data-step=lectura_ley]"); await ley.locator("[data-who-sel]").selectOption("p-me");
+  await ley.locator("input[name=ref]").fill("juan 3:99"); await page.click("dialog [type=submit]"); check("a verse that does not exist is refused", await page.isVisible("dialog[open] #sf"));
+  await ley.locator("input[name=ref]").fill("juan 3:16"); await ley.locator("[data-up]").click();
+  await page.click("dialog #add-cite"); await page.locator("dialog [data-cite]").nth(1).locator("input[name=ref]").fill("Tito 2:11");
   await page.click("dialog [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   const sv = (await calls(page, "service"))[0];
   check("service saved with visiting preacher, topic, groups and two citations", sv.preacher_name === "Hno. Abel Torres" && !sv.preacher_person && sv.topic === "evangelismo" && sv.men === 10 && sv.citations.length === 2 && sv.citations[1].reference === "Tito 2:11");
+  check("order saved as it happened: who prayed, the visitor, the reading, empty parts left out", sv.superintendent_person === "p-dan" && sv.program.map((x) => x.kind).join() === "canto,oracion,oracion,predicacion,lectura_ley"
+    && sv.program[1].person === "p-luis" && sv.program[2].name === "Hno. Visita" && sv.program[4].person === "p-me" && sv.program[4].refs[0] === "Juan 3:16" && sv.citations[0].reference === "Efesios 2:2, 5, 7-8", JSON.stringify(sv.program));
   await page.waitForSelector("#tbl tr[data-id]"); check("the service appears in this month's list", (await page.textContent("#tbl")).includes("La gracia"));
   await page.goto(base + "/?role=local#/cultos/reuniones"); await page.waitForSelector("#new");
   await page.click("#new"); await page.fill("dialog input[name=title]", "Junta de directiva"); await page.selectOption("dialog select[name=repeat]", "weekly");

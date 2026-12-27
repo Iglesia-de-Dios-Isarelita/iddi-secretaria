@@ -144,6 +144,8 @@ if (window.__PRACTICE) {
     ["Id y predicad", "evangelismo", null, ["Marcos 16:15", "Romanos 10:14"]], ["El buen samaritano", "parabolas", "p-dan", ["Lucas 10:25-37"]], ["El día del Señor", "puntos_de_fe", "p-me", ["Éxodo 20:8-11", "Isaías 58:13"]]];
   S.forEach(([title, topic, pr, refs], k) => services.push({ id: "sv-" + k, church_id: "o-oak", service_date: sat(k), service_time: "10:00:00", service_type: "sabado", preacher_person: pr, preacher_name: pr ? null : "Hno. Joel Navarro (Lodi)",
     title, topic, men: 14 + k % 3, women: 18 + (k * 2) % 5, youth: 9 + k % 4, children: 7 + k % 3, visitors: k % 3, notes: null, presentation_file: null, presentation_link: null, citations: refs.map((r) => ({ reference: r, comment: null })) }));
+  services.forEach((x, k) => Object.assign(x, { superintendent_person: k % 2 ? "p-dan" : "p-me", program: [{ kind: "canto", text: "Canto " + (12 + k) }, { kind: "oracion", person: "p-luis" }, { kind: "canto", text: "Canto " + (48 + k) }, { kind: "oracion", name: "Hno. Joel Navarro (Lodi)" },
+    { kind: "predicacion" }, { kind: "canto", text: "Canto " + (101 + k) }, { kind: "lectura_ley", person: "p-dan", refs: ["Deuteronomio 6:4-7", "Salmos 119:2, 5, 7"] }] }));
   [["Las bestias de Daniel 7", "profetico", 0], ["La segunda venida", "profetico", 1], ["El hijo pródigo", "parabolas", 2]].forEach(([title, topic, k]) => services.push({ id: "sv-l" + k, church_id: "o-lodi", service_date: sat(k), service_time: "10:00:00", service_type: "sabado",
     preacher_person: null, preacher_name: "Hno. Joel Navarro", title, topic, men: 9, women: 11, youth: 6, children: 4, visitors: k, notes: null, presentation_file: null, presentation_link: null, citations: [{ reference: "Daniel 7:1", comment: null }] }));
   meetings.push({ id: "mt-1", organization_id: "o-oak", title: "Junta de directiva", kind: "directiva", first_date: dAdd(-30), start_time: "19:00:00", place: "Salón de la iglesia", repeat: "biweekly", until: null, notes: null },
@@ -477,10 +479,15 @@ const RPC = {
     const v = { name: p.name, age_min: p.age_min === "" || p.age_min == null ? null : +p.age_min, age_max: p.age_max === "" || p.age_max == null ? null : +p.age_max, sex_rule: p.sex_rule || null };
     if (v.age_min != null && v.age_max != null && v.age_max < v.age_min) return err("The highest age is below the lowest");
     if (p.id) Object.assign(orgs.find((o) => o.id === p.id), v); else { const o = O("society", p.name, p.church_id, { ...v, subtype: p.name.toLowerCase() }); orgs.push(o); managed.add(o.id); } return ok("s"); },
+  service_people: (a) => { const OB = ["p-me", "p-dan", "p-luis", "p-pedro"], mem = (x) => memberships.some((m) => m.person_id === x.id && m.organization_id === a.p_society);
+    if (!managed.has(a.p_church) && role !== "society") return err("Not allowed");
+    return ok(people.filter((x) => x.church_id === a.p_church && x.status === "active" && (OB.includes(x.id) || managed.has(a.p_church) || mem(x))).map((x) => ({ id: x.id, name: name(x.id), is_obrero: OB.includes(x.id) }))
+      .sort((x, y) => y.is_obrero - x.is_obrero || x.name.localeCompare(y.name))); },
   services_list: (a) => { const isSoc = (orgs.find((o) => o.id === a.p_org) || {}).kind === "society"; const sc = new Set(desc(a.p_org));
     return ok(services.filter((x) => (isSoc ? x.society_id === a.p_org : sc.has(x.church_id)) && x.service_date >= a.p_from && x.service_date <= a.p_to)
       .sort((x, y) => y.service_date.localeCompare(x.service_date)).map((x) => { const k = rollTaken[x.id];
         return { ...x, church: orgN(x.church_id), society: x.society_id ? orgN(x.society_id) : null, preacher: x.preacher_person ? name(x.preacher_person) : x.preacher_name,
+          superintendent: x.superintendent_person ? name(x.superintendent_person) : x.superintendent_name || null, program: (x.program || []).map((y) => ({ ...y, name: y.person ? name(y.person) : y.name })),
           total: x.men + x.women + x.youth + x.children + x.visitors, roll_taken: !!k, roll_present: k ? k.present : 0, roll_visitors: k ? k.visitors : 0,
           can_edit: managed.has(x.church_id) || (role === "society" && x.society_id === "s-oakland-juvenil") }; })); },
   service_save: (a) => { const p = a.p; window.__MOCK.calls.push(["service", p]);

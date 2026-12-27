@@ -513,3 +513,19 @@ table.hb th[scope=row] small{color:var(--muted);font-size:0.75rem}
 
 .presets{border:0;margin:0;padding:0;display:grid;gap:10px}.presets legend{padding:0;font-weight:600;font-size:.875rem}.presets p{margin:0}
 .badge[hidden],.dot-badge[hidden]{display:none}
+
+/* Registro del culto: the order step by step, and the Bible verse picker */
+.sv-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.sv-step{border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:10px}
+.sv-step[data-step=predicacion]{background:var(--blue-soft)}
+.sv-tools button{min-width:40px;min-height:40px;padding:0}.sv-tools button:disabled{opacity:.35}
+.who-pick [data-who-name][hidden]{display:none}
+.bref{position:relative;flex:1 1 260px;display:grid;gap:8px;min-width:0}
+.bref-list{position:absolute;z-index:5;top:100%;left:0;right:0;margin:4px 0 0;padding:6px;list-style:none;max-height:260px;overflow-y:auto;background:var(--mesh-base,var(--surface));border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px rgba(2,8,23,.25)}
+.bref:has(.bref-panel:not([hidden])) .bref-list{top:72px}
+.bref-list li{padding:10px 12px;border-radius:10px;cursor:pointer;min-height:24px}.bref-list li[aria-selected=true],.bref-list li:hover{background:var(--blue-soft);color:var(--blue-ink)}
+.bref-panel{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface);display:grid;gap:8px}.bref-panel[hidden]{display:none}.bref-panel p{margin:0}
+.bref-nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;max-height:212px;overflow-y:auto}
+.bref-nums button{min-height:44px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
+.bref-nums button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--on-blue);font-weight:700}
+.sv-head{flex-wrap:nowrap}.sv-tools{flex:none;gap:2px;flex-wrap:nowrap}@media(max-width:480px){.sv-tools button{min-width:36px}}

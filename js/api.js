@@ -127,6 +127,7 @@ export const peopleImport = (church, rows) => rpc("people_import", { p_church: c
 export const personPositions = async (personId) => must(await sb.from("positions").select("id,organization_id,title,custom_title,start_date,end_date,end_reason").eq("person_id", personId));
 
 // ---- release 3: services, meetings, ceremonies ----
+export const servicePeople = (church, society) => rpc("service_people", { p_church: church, p_society: society || null });
 export const serviceSave = (p) => rpc("service_save", { p });
 export const serviceDelete = (id, reason) => rpc("service_delete", { p_id: id, p_reason: reason });
 export const servicesList = (org, from, to) => rpc("services_list", { p_org: org, p_from: from, p_to: to });

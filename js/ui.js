@@ -17,18 +17,18 @@ let dlgSeq = 0;
  * Opens a native modal <dialog> (focus, Esc and focus return are handled by the browser).
  * Click outside closes it (closedby="any", with a fallback where unsupported). Returns {el, close}.
  */
-export function modal(title, body, { wide = false } = {}) {
+export function modal(title, body, { wide = false, keep = false } = {}) {
   const id = "dlg-title-" + ++dlgSeq;
   const dlg = document.createElement("dialog");
   dlg.className = "dlg" + (wide ? " wide" : "");
-  dlg.setAttribute("closedby", "any");
+  dlg.setAttribute("closedby", keep ? "closerequest" : "any");   // keep: a long form is not lost by touching outside
   dlg.setAttribute("aria-labelledby", id);
   dlg.innerHTML = `<div class="dlg-head"><h1 id="${id}">${esc(title)}</h1><button type="button" class="icon-btn" data-close aria-label="${esc(t("close"))}">×</button></div><div class="dlg-body"></div>`;
   document.body.append(dlg);
   setHTML($(".dlg-body", dlg), body);
   dlg.addEventListener("close", () => dlg.remove());
   dlg.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) dlg.close(); });
-  if (!("closedBy" in HTMLDialogElement.prototype)) {
+  if (!keep && !("closedBy" in HTMLDialogElement.prototype)) {
     const outside = (e) => { const r = dlg.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
     let pressedOutside = false;
     dlg.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });

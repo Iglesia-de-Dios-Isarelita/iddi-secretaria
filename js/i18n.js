@@ -4,6 +4,12 @@ import { OBREROS } from "./i18n-obreros.js";
 
 const own = {
   es: {
+    svSuper: "Superintendente", svSuperShort: "Superintendente: {name}", svOrder: "Orden del culto", svOrderHelp: "Escriba cada parte como pasó. Puede moverla, quitarla o agregar otra; lo que deje vacío no se guarda.",
+    svk_canto: "Canto", svk_oracion: "Oración", svk_predicacion: "Predicación", svk_lectura_ley: "Lectura previa a la ley", svk_lectura: "Otra lectura", svk_otro: "Otra parte",
+    svObreros: "Obreros locales", svMembers: "Otros miembros", svVisitor: "Visita (escribir el nombre)", svPrayed: "Quién oró", svRead: "Quién leyó", svWho: "Quién lo hizo", svSong: "Canto", svSongPh: "Número o nombre del canto",
+    svWhat: "Qué se hizo", svWhatPh: "Por ejemplo: canto especial, testimonio", svVerse: "Cita que leyó", svMoreVerse: "Otra cita", svAdd: "Agregar una parte", svUp: "Subir: {s}", svDown: "Bajar: {s}", svRemove: "Quitar: {s}",
+    brPh: "Escriba las primeras letras del libro", brBooks: "Libros de la Biblia", brChapter: "{b}: elija el capítulo", brVerses: "{c}: toque los versículos que leyó", brHelp: "Toque uno por uno. Si leyó todo el capítulo, no marque ninguno.",
+    brOther: "Otro capítulo", brDone: "Listo", brChapterWord: "Capítulos", brVerseWord: "Versículos", brBad: "Esa cita no existe en la Biblia. Elija el libro, el capítulo y los versículos.",
     sHolidays: "Fiestas",
     chBaptN: "{n} bautizados en el año", chMarrN: "{n} matrimonios en el año",
     sChurchHistory: "Historia de la iglesia",
@@ -790,6 +796,12 @@ const own = {
     errAlreadyHolds: "Esa persona ya tiene esta jerarquía.", errReason: "Escriba el motivo.", errNames: "Escriba nombre y apellido.", errValidEmail: "Escriba un correo válido.",
   },
   en: {
+    svSuper: "Superintendente", svSuperShort: "Superintendente: {name}", svOrder: "Order of the service", svOrderHelp: "Write each part as it happened. You can move it, remove it or add another; anything left empty is not saved.",
+    svk_canto: "Song", svk_oracion: "Prayer", svk_predicacion: "Sermon", svk_lectura_ley: "Reading before the law", svk_lectura: "Another reading", svk_otro: "Another part",
+    svObreros: "Local obreros", svMembers: "Other members", svVisitor: "Visitor (write the name)", svPrayed: "Who prayed", svRead: "Who read", svWho: "Who did it", svSong: "Song", svSongPh: "Song number or name",
+    svWhat: "What was done", svWhatPh: "For example: special song, testimony", svVerse: "Passage read", svMoreVerse: "Another passage", svAdd: "Add a part", svUp: "Move up: {s}", svDown: "Move down: {s}", svRemove: "Remove: {s}",
+    brPh: "Type the first letters of the book", brBooks: "Books of the Bible", brChapter: "{b}: choose the chapter", brVerses: "{c}: tap the verses that were read", brHelp: "Tap them one by one. If the whole chapter was read, mark none.",
+    brOther: "Another chapter", brDone: "Done", brChapterWord: "Chapters", brVerseWord: "Verses", brBad: "That passage is not in the Bible. Choose the book, the chapter and the verses.",
     sHolidays: "Holidays",
     chBaptN: "{n} baptized that year", chMarrN: "{n} marriages that year",
     sChurchHistory: "Church history",

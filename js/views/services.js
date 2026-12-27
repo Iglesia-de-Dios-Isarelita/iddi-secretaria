@@ -1,18 +1,19 @@
-// Cultos y actividades › Cultos y predicaciones: one standard record for every service — date, type, who preached,
-// title, topic, attendance by group (the total adds itself up), Bible citations (the first is required) and the
-// presentation (a file in the church's Drive or a link).
+// Cultos y actividades › Cultos y predicaciones: one standard record for every service. The order of the service is
+// written step by step as it happens (canto, oración, predicación, lectura previa a la ley…): who prayed or read, and
+// which verses. Also the superintendente, attendance by group and the presentation.
 import { t } from "../i18n.js";
-import { html, setHTML, $, $$, friendlyError } from "../util.js";
+import { html, raw, setHTML, $, $$, friendlyError } from "../util.js";
 import { field, options, empty, modal, toast } from "../ui.js";
 import * as api from "../api.js";
 import { today, monthStart, monthEnd, addMonths, fmtDay, fmtMonth, fmtTime } from "../dates.js";
 import { exportButtons, wireExport } from "../lists.js";
+import { refField, wireRef, checkRef } from "../bible.js";
 
 export const TYPES = ["sabado", "sabado_tarde", "miercoles", "viernes", "domingo", "juvenil", "femenil", "varonil", "infantil", "especial"];
 export const TOPICS = ["profetico", "evangelismo", "puntos_de_fe", "parabolas"];
 const GROUPS = ["men", "women", "youth", "children", "visitors"];
-export const BOOKS = ["Génesis", "Éxodo", "Levítico", "Números", "Deuteronomio", "Josué", "Jueces", "Rut", "1 Samuel", "2 Samuel", "1 Reyes", "2 Reyes", "1 Crónicas", "2 Crónicas", "Esdras", "Nehemías", "Ester", "Job", "Salmos", "Proverbios", "Eclesiastés", "Cantares", "Isaías", "Jeremías", "Lamentaciones", "Ezequiel", "Daniel", "Oseas", "Joel", "Amós", "Abdías", "Jonás", "Miqueas", "Nahúm", "Habacuc", "Sofonías", "Hageo", "Zacarías", "Malaquías", "Mateo", "Marcos", "Lucas", "Juan", "Hechos", "Romanos", "1 Corintios", "2 Corintios", "Gálatas", "Efesios", "Filipenses", "Colosenses", "1 Tesalonicenses", "2 Tesalonicenses", "1 Timoteo", "2 Timoteo", "Tito", "Filemón", "Hebreos", "Santiago", "1 Pedro", "2 Pedro", "1 Juan", "2 Juan", "3 Juan", "Judas", "Apocalipsis"];
 let month = monthStart(today());
+const songsSeen = new Set();   // songs already written this session, offered while typing
 
 export async function render(view, app) {
   const at = location.hash; // a re-render started before the person moved on must not replace the new screen
@@ -24,6 +25,7 @@ export async function render(view, app) {
   setHTML(view, html`<div class="center-screen small"><div class="spinner" aria-hidden="true"></div></div>`);
   const rows = await api.servicesList(soc || churchId, month, monthEnd(month));
   if (location.hash !== at) return;
+  rows.forEach((x) => (x.program || []).forEach((y) => { if (y.kind === "canto" && y.text) songsSeen.add(y.text); }));
   const att = rows.length ? Math.round(rows.reduce((a, r) => a + r.total, 0) / rows.length) : 0;
   const topicCount = TOPICS.map((k) => [k, rows.filter((r) => r.topic === k).length]).sort((a, b) => b[1] - a[1]);
   setHTML(view, html`
@@ -40,7 +42,7 @@ export async function render(view, app) {
       </div>
       <div class="table-wrap" id="tbl">${rows.length ? html`<table><thead><tr><th>${t("date")}</th><th>${t("serviceType")}</th><th>${t("preacher")}</th><th>${t("sermonTitle")}</th><th>${t("topic")}</th><th class="num">${t("total")}</th><th>${t("rollCall")}</th></tr></thead>
         <tbody>${rows.map((r) => html`<tr class="click" data-id="${r.id}" tabindex="0"><td><strong>${fmtDay(r.service_date)}</strong>${r.service_time ? html`<br><small class="muted">${fmtTime(r.service_time)}</small>` : ""}</td>
-          <td>${t("st2_" + r.service_type)}${r.society ? html`<br><small class="muted">${r.society}</small>` : ""}</td><td>${r.preacher || "—"}</td><td>${r.title || "—"}<br><small class="muted">${r.citations.map((c) => c.reference).join(" · ")}</small></td>
+          <td>${t("st2_" + r.service_type)}${r.society ? html`<br><small class="muted">${r.society}</small>` : ""}</td><td>${r.preacher || "—"}${r.superintendent ? html`<br><small class="muted">${t("svSuperShort", { name: r.superintendent })}</small>` : ""}</td><td>${r.title || "—"}<br><small class="muted">${r.citations.map((c) => c.reference).join(" · ")}</small></td>
           <td>${r.topic ? html`<span class="chip">${t("topic_" + r.topic)}</span>` : "—"}</td><td class="num"><strong>${r.total}</strong></td>
           <td>${r.roll_taken ? html`<button type="button" class="soft small-btn" data-roll="${r.id}">✓ ${t("rollDone", { n: r.roll_present, v: r.roll_visitors })}</button>`
             : r.can_edit ? html`<button type="button" class="primary small-btn" data-roll="${r.id}">${t("takeRoll")}</button>` : "—"}</td></tr>`)}</tbody></table>` : empty(t("noServices"))}</div>
@@ -52,38 +54,78 @@ export async function render(view, app) {
   $$("[data-roll]", view).forEach((b) => b.addEventListener("click", async () => { const { openRoll } = await import("./roll-call.js"); openRoll(app, rows.find((r) => r.id === b.dataset.roll), () => render(view, app)); }));
   const nb = $("#new", view); if (nb) nb.addEventListener("click", () => serviceForm(app, churchId, null, true, () => render(view, app), soc));
   wireExport(view, () => ({ title: t("sServices") + " · " + fmtMonth(month), subtitle: app.churchLabel(churchId),
-    columns: [t("date"), t("serviceType"), t("preacher"), t("sermonTitle"), t("topic"), t("citations"), ...GROUPS.map((g) => t("att_" + g)), t("total")],
-    rows: rows.map((r) => [r.service_date, t("st2_" + r.service_type), r.preacher || "", r.title || "", r.topic ? t("topic_" + r.topic) : "", r.citations.map((c) => c.reference).join("; "), ...GROUPS.map((g) => r[g]), r.total]) }));
+    columns: [t("date"), t("serviceType"), t("svSuper"), t("preacher"), t("sermonTitle"), t("topic"), t("citations"), ...GROUPS.map((g) => t("att_" + g)), t("total")],
+    rows: rows.map((r) => [r.service_date, t("st2_" + r.service_type), r.superintendent || "", r.preacher || "", r.title || "", r.topic ? t("topic_" + r.topic) : "", r.citations.map((c) => c.reference).join("; "), ...GROUPS.map((g) => r[g]), r.total]) }));
 }
 
+// ---------- the record of one service ----------
+export const STEPS = ["canto", "oracion", "predicacion", "lectura_ley", "lectura", "otro"];
+const USUAL = ["canto", "oracion", "canto", "oracion", "predicacion", "canto", "lectura_ley"];   // the usual order (owner, 26 Dec 2026)
+const VISIT = "__visit";
+
+/** Who did it: obreros of the church first, then other members, or a visitor whose name is written. */
+function whoField(people, label, person, name, { required = false, attr = "" } = {}) {
+  const known = !person || people.some((p) => p.id === person), sel = person || (name ? VISIT : "");
+  const opt = (p) => html`<option value="${p.id}" ${p.id === sel ? "selected" : ""}>${p.name}</option>`;
+  const ob = people.filter((p) => p.is_obrero), rest = people.filter((p) => !p.is_obrero);
+  return html`<div class="who-pick grid2" data-who>
+    <label class="field"><span class="field-label">${label}${required ? " *" : ""}</span><select ${attr ? raw(`name="${attr}_person"`) : ""} data-who-sel>
+      <option value="">${t("choose")}</option>${known ? "" : html`<option value="${person}" selected>${name || "—"}</option>`}
+      ${ob.length ? html`<optgroup label="${t("svObreros")}">${ob.map(opt)}</optgroup>` : ""}${rest.length ? html`<optgroup label="${t("svMembers")}">${rest.map(opt)}</optgroup>` : ""}
+      <option value="${VISIT}" ${sel === VISIT ? "selected" : ""}>${t("svVisitor")}</option></select></label>
+    <label class="field" data-who-name ${sel === VISIT ? "" : "hidden"}><span class="field-label">${t("visitorName")}</span><input ${attr ? raw(`name="${attr}_name"`) : ""} data-who-txt maxlength="120" value="${sel === VISIT ? name || "" : ""}" placeholder="${t("visitorNamePh")}"></label></div>`;
+}
+function wireWho(root) {
+  $$("[data-who]", root).filter((w) => !w.dataset.on).forEach((w) => { w.dataset.on = "1";
+    const sel = $("[data-who-sel]", w), box = $("[data-who-name]", w), txt = $("[data-who-txt]", w);
+    sel.addEventListener("change", () => { box.hidden = sel.value !== VISIT; txt.required = !box.hidden; if (!box.hidden) txt.focus(); }); txt.required = !box.hidden; });
+}
+const readWho = (w) => { const v = $("[data-who-sel]", w).value; return v === VISIT ? { person: "", name: $("[data-who-txt]", w).value.trim() } : { person: v, name: "" }; };
+
 async function serviceForm(app, churchId, row, canEdit, onDone, soc = null) {
-  const people = (await api.people(churchId).catch(() => [])).filter((p) => p.status === "active");
+  const people = await api.servicePeople(churchId, soc).catch(() => []);
   const socs = app.societiesOf(churchId).filter((o) => o.kind === "society");
-  const r = row || { service_date: today(), service_type: new Date().getDay() === 6 ? "sabado" : "especial", citations: [{ reference: "", comment: "" }], men: 0, women: 0, youth: 0, children: 0, visitors: 0 };
-  const cites = r.citations.length ? r.citations : [{ reference: "", comment: "" }];
-  const ro = !canEdit;
+  const own = soc ? (app.byId.get(soc) || {}).subtype : null;   // a sociedad starts on its own kind of service
+  const r = row || { service_date: today(), service_type: TYPES.includes(own) ? own : new Date().getDay() === 6 ? "sabado" : "especial", citations: [], men: 0, women: 0, youth: 0, children: 0, visitors: 0 };
+  const cites = (r.citations || []).length ? r.citations : [{ reference: "", comment: "" }], ro = !canEdit;
+  // records from before the step-by-step order keep their songs as steps
+  const steps = !row ? USUAL.map((kind) => ({ kind })) : (r.program || []).length ? [...r.program] : [...(r.songs || "").split("\n").filter((x) => x.trim()).map((text) => ({ kind: "canto", text })), { kind: "predicacion" }];
+  if (!steps.some((x) => x.kind === "predicacion")) steps.push({ kind: "predicacion" });
   const citeRow = (c, i) => html`<div class="cite-row" data-cite>
-    <label class="field grow"><span class="field-label">${t("citationN", { n: i + 1 })}${i === 0 ? " *" : ""}</span><input name="ref" list="bible-books" value="${c.reference || ""}" placeholder="${t("citationPh")}" ${i === 0 ? "required" : ""} ${ro ? "readonly" : ""}></label>
-    <label class="field grow"><span class="field-label">${t("comment")}</span><input name="cmt" value="${c.comment || ""}" ${ro ? "readonly" : ""}></label>
+    ${refField(html`${t("citationN", { n: i + 1 })}${i === 0 ? " *" : ""}`, c.reference, { required: i === 0, readonly: ro })}
+    <label class="field grow"><span class="field-label">${t("comment")}</span><input name="cmt" value="${c.comment || ""}"></label>
     ${!ro && i > 0 ? html`<button type="button" class="ghost" data-rm-cite aria-label="${t("remove")}">×</button>` : ""}</div>`;
+  const readRow = (ref, i) => html`<div class="cite-row" data-read>${refField(t("svVerse"), ref, { readonly: ro })}${!ro && i > 0 ? html`<button type="button" class="ghost" data-rm-read aria-label="${t("remove")}">×</button>` : ""}</div>`;
+  const bodies = {
+    canto: (x) => field(t("svSong"), html`<input data-text maxlength="200" list="sv-songs" value="${x.text || ""}" placeholder="${t("svSongPh")}">`),
+    oracion: (x) => whoField(people, t("svPrayed"), x.person, x.name),
+    lectura: (x) => html`${whoField(people, t("svRead"), x.person, x.name)}<div class="stack" data-reads>${((x.refs || []).length ? x.refs : [""]).map(readRow)}</div>${ro ? "" : html`<button type="button" class="soft small-btn" data-add-read>+ ${t("svMoreVerse")}</button>`}`,
+    otro: (x) => html`${field(t("svWhat"), html`<input data-text maxlength="200" value="${x.text || ""}" placeholder="${t("svWhatPh")}">`)}${whoField(people, t("svWho"), x.person, x.name)}`,
+    predicacion: () => html`${whoField(people, t("preacher"), r.preacher_person, r.preacher_person ? r.preacher : row ? r.preacher : "", { required: true, attr: "preacher" })}
+      <div class="grid2">${field(t("sermonTitle"), html`<input name="title" maxlength="200" value="${r.title || ""}">`)}
+        ${field(t("topic"), html`<select name="topic">${options(TOPICS.map((k) => [k, t("topic_" + k)]), r.topic, t("choose"))}</select>`)}</div>
+      <div class="stack"><span class="field-label">${t("citations")}</span><div id="cites" class="stack">${cites.map(citeRow)}</div>
+        ${ro ? "" : html`<button type="button" class="soft small-btn" id="add-cite">+ ${t("addCitation")}</button>`}</div>` };
+  bodies.lectura_ley = bodies.lectura;
+  const stepCard = (x) => html`<li class="sv-step" data-step="${x.kind}"><div class="row between sv-head"><strong><span class="sv-n" aria-hidden="true"></span> ${t("svk_" + x.kind)}</strong>
+      ${ro ? "" : html`<span class="row sv-tools"><button type="button" class="ghost" data-up aria-label="${t("svUp", { s: t("svk_" + x.kind) })}">↑</button><button type="button" class="ghost" data-down aria-label="${t("svDown", { s: t("svk_" + x.kind) })}">↓</button>
+        ${x.kind === "predicacion" ? "" : html`<button type="button" class="ghost" data-rm aria-label="${t("svRemove", { s: t("svk_" + x.kind) })}">×</button>`}</span>`}</div>
+    <div class="stack">${bodies[x.kind](x)}</div></li>`;
   const m = modal(row ? t("serviceOf", { d: fmtDay(r.service_date, { weekday: "long", day: "numeric", month: "long" }) }) : t("newService"), html`<form id="sf" novalidate class="stack">
-    <datalist id="bible-books">${BOOKS.map((b) => html`<option value="${b} "></option>`)}</datalist>
+    <datalist id="sv-songs">${[...songsSeen].slice(0, 200).map((x) => html`<option value="${x}"></option>`)}</datalist>
     <fieldset class="grid2 plain" ${ro ? "disabled" : ""}>
       ${field(t("date") + " *", html`<input type="date" name="service_date" required value="${r.service_date}" max="${today()}">`)}
       ${field(t("time"), html`<input type="time" name="service_time" value="${r.service_time ? r.service_time.slice(0, 5) : ""}">`)}
       ${field(t("serviceType") + " *", html`<select name="service_type" required>${options(TYPES.map((k) => [k, t("st2_" + k)]), r.service_type)}</select>`)}
-      ${field(t("topic"), html`<select name="topic">${options(TOPICS.map((k) => [k, t("topic_" + k)]), r.topic, t("choose"))}</select>`)}
       ${soc || row ? html`<input type="hidden" name="society_id" value="${soc || r.society_id || ""}">` : field(t("serviceFor"), html`<select name="society_id">${options([["", t("wholeChurch")], ...socs.map((o) => [o.id, o.name])], "")}</select>`, t("serviceForHint"))}
-      ${field(t("preacher") + " *", html`<select name="preacher_person">${options([...people.map((p) => [p.id, app.fullName(p)]), ["__visit", t("visitingPreacher")]], r.preacher_person || (row && !r.preacher_person ? "__visit" : ""), t("choose"))}</select>`, t("preacherHint"))}
-      ${field(t("visitorName"), html`<input name="preacher_name" maxlength="120" value="${!r.preacher_person && row ? r.preacher || "" : ""}" placeholder="${t("visitorNamePh")}">`)}
     </fieldset>
-    <fieldset class="plain stack" ${ro ? "disabled" : ""}>${field(t("sermonTitle"), html`<input name="title" maxlength="200" value="${r.title || ""}">`)}
-      ${field(t("songsWord"), html`<textarea name="songs" rows="2" maxlength="2000" placeholder="${t("songsPh")}">${r.songs || ""}</textarea>`)}</fieldset>
+    <fieldset class="plain" id="sup" ${ro ? "disabled" : ""}>${whoField(people, t("svSuper"), r.superintendent_person, r.superintendent)}</fieldset>
+    <fieldset class="plain stack" ${ro ? "disabled" : ""}><legend class="field-label">${t("svOrder")}</legend>${ro ? "" : html`<p class="muted small">${t("svOrderHelp")}</p>`}
+      <ol class="sv-steps" id="steps">${steps.map(stepCard)}</ol>
+      ${ro ? "" : html`<div class="row wrap" role="group" aria-label="${t("svAdd")}">${STEPS.filter((k) => k !== "predicacion").map((k) => html`<button type="button" class="soft small-btn" data-add="${k}">+ ${t("svk_" + k)}</button>`)}</div>`}</fieldset>
     <fieldset class="att plain" ${ro ? "disabled" : ""}><legend class="field-label">${t("attendance")}</legend>
       <div class="att-grid">${GROUPS.map((g) => html`<label class="field"><span class="field-label">${t("att_" + g)}</span><input type="number" inputmode="numeric" min="0" max="5000" name="${g}" value="${r[g] || 0}"></label>`)}
         <div class="att-total"><span>${t("total")}</span><strong id="tot">0</strong></div></div></fieldset>
-    <fieldset class="stack plain" ${ro ? "disabled" : ""}><legend class="field-label">${t("citations")}</legend><div id="cites" class="stack">${cites.map(citeRow)}</div>
-      ${ro ? "" : html`<button type="button" class="soft" id="add-cite">+ ${t("addCitation")}</button>`}</fieldset>
     <fieldset class="stack plain" ${ro ? "disabled" : ""}><legend class="field-label">${t("presentation")}</legend>
       ${field(t("presentationLink"), html`<input type="url" name="presentation_link" value="${r.presentation_link || ""}" placeholder="https://docs.google.com/presentation/…">`)}
       ${ro || soc ? "" : field(t("presentationFile"), html`<input type="file" name="pfile" accept=".pdf,.ppt,.pptx,.key,.odp,image/*">`, t("presentationFileHint"))}
@@ -92,16 +134,26 @@ async function serviceForm(app, churchId, row, canEdit, onDone, soc = null) {
     <p class="error-box" id="err" role="alert" hidden></p>
     <div class="row between">${row && canEdit ? html`<button type="button" class="danger" id="del">${t("delete")}</button>` : html`<span></span>`}
       <span class="row"><button type="button" class="ghost" data-close>${canEdit ? t("cancel") : t("close")}</button>${canEdit ? html`<button type="submit" class="primary">${t("save")}</button>` : ""}</span></div>
-  </form>`, { wide: true });
-  const f = $("#sf", m.el), err = $("#err", m.el);
+  </form>`, { wide: true, keep: canEdit });
+  const f = $("#sf", m.el), err = $("#err", m.el), ol = $("#steps", m.el);
   const total = () => { $("#tot", m.el).textContent = GROUPS.reduce((a, g) => a + (parseInt(f[g].value, 10) || 0), 0); };
   GROUPS.forEach((g) => f[g].addEventListener("input", total)); total();
-  const syncVisit = () => { const v = f.preacher_person.value === "__visit"; f.preacher_name.closest(".field").hidden = !v; f.preacher_name.required = v; };
-  f.preacher_person.addEventListener("change", syncVisit); syncVisit();
-  const wireRm = () => $$("[data-rm-cite]", m.el).forEach((b) => { b.onclick = () => b.closest("[data-cite]").remove(); });
-  const ac = $("#add-cite", m.el);
-  if (ac) ac.addEventListener("click", () => { const box = $("#cites", m.el); const d = document.createElement("div"); box.append(d); setHTML(d, citeRow({}, box.children.length - 1)); d.replaceWith(...d.childNodes); wireRm(); });
-  wireRm();
+  // the order: numbers, moving up and down, removing, adding
+  const number = () => [...ol.children].forEach((li, i, all) => { $(".sv-n", li).textContent = i + 1 + "."; const u = $("[data-up]", li), d = $("[data-down]", li); if (u) { u.disabled = i === 0; d.disabled = i === all.length - 1; } });
+  const wire = () => { wireWho(m.el); wireRef(m.el); number(); };
+  const node = (markup) => { const d = document.createElement("div"); setHTML(d, markup); return d.firstElementChild; };
+  ol.addEventListener("click", (e) => {
+    const b = e.target.closest("button"), li = e.target.closest("[data-step]"); if (!b || !li) return;
+    if (b.matches("[data-up]") && li.previousElementSibling) { li.previousElementSibling.before(li); number(); (b.disabled ? $("[data-down]", li) : b).focus(); }
+    else if (b.matches("[data-down]") && li.nextElementSibling) { li.nextElementSibling.after(li); number(); (b.disabled ? $("[data-up]", li) : b).focus(); }
+    else if (b.matches("[data-rm]")) { li.remove(); number(); }
+    else if (b.matches("[data-add-read]")) { const box = $("[data-reads]", li), n = node(readRow("", box.children.length)); box.append(n); wire(); $("input", n).focus(); }
+    else if (b.matches("[data-rm-read]")) b.closest("[data-read]").remove();
+    else if (b.matches("#add-cite")) { const box = $("#cites", li), n = node(citeRow({}, box.children.length)); box.append(n); wire(); $("input", n).focus(); }
+    else if (b.matches("[data-rm-cite]")) b.closest("[data-cite]").remove();
+  });
+  $$("[data-add]", m.el).forEach((b) => b.addEventListener("click", () => { const n = node(stepCard({ kind: b.dataset.add })); ol.append(n); wire(); n.scrollIntoView({ block: "center" }); const c = $("input, select", n); if (c) c.focus({ preventScroll: true }); }));
+  wire();
   const op = $("#open-pres", m.el); if (op) op.addEventListener("click", async () => { try { window.open(await api.fileUrl(r.presentation_file), "_blank", "noopener"); } catch (x) { toast(friendlyError(x, t), "error"); } });
   const del = $("#del", m.el);
   if (del) del.addEventListener("click", () => {
@@ -110,14 +162,18 @@ async function serviceForm(app, churchId, row, canEdit, onDone, soc = null) {
   });
   f.addEventListener("submit", async (e) => {
     e.preventDefault(); err.hidden = true;
+    const refs = $$("[data-bref] input", f); refs.forEach(checkRef);
     if (!f.reportValidity()) return;
     if (!f.preacher_person.value) { err.textContent = t("errPreacher"); err.hidden = false; f.preacher_person.focus(); return; }
     const btn = $("[type=submit]", f); btn.disabled = true;
     try {
-      const visit = f.preacher_person.value === "__visit";
+      const pre = readWho(f.preacher_person.closest("[data-who]")), sup = readWho($("#sup [data-who]", f));
+      const program = $$("[data-step]", ol).map((li) => { const kind = li.dataset.step, w = kind === "predicacion" ? null : $("[data-who]", li), x = $("[data-text]", li);
+        return { kind, text: x ? x.value.trim() : "", ...(w ? readWho(w) : { person: "", name: "" }), refs: $$("[data-read] input", li).map((n) => n.value.trim()).filter(Boolean) }; })
+        .filter((x) => x.kind === "predicacion" || x.text || x.person || x.name || x.refs.length);
       const p = { id: row ? row.id : null, church_id: churchId, service_date: f.service_date.value, service_time: f.service_time.value, service_type: f.service_type.value, topic: f.topic.value,
-        preacher_person: visit ? "" : f.preacher_person.value, preacher_name: visit ? f.preacher_name.value.trim() : "", title: f.title.value.trim(),
-        presentation_link: f.presentation_link.value.trim(), notes: f.notes.value.trim(), songs: f.songs.value.trim(), society_id: f.society_id ? f.society_id.value : "",
+        preacher_person: pre.person, preacher_name: pre.name, superintendent_person: sup.person, superintendent_name: sup.name, program, title: f.title.value.trim(),
+        presentation_link: f.presentation_link.value.trim(), notes: f.notes.value.trim(), society_id: f.society_id ? f.society_id.value : "",
         citations: $$("[data-cite]", m.el).map((d) => ({ reference: $("[name=ref]", d).value.trim(), comment: $("[name=cmt]", d).value.trim() })).filter((c) => c.reference) };
       GROUPS.forEach((g) => { p[g] = Math.max(0, parseInt(f[g].value, 10) || 0); });
       const file = f.pfile && f.pfile.files[0];
