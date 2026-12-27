@@ -145,7 +145,7 @@ if (window.__PRACTICE) {
   S.forEach(([title, topic, pr, refs], k) => services.push({ id: "sv-" + k, church_id: "o-oak", service_date: sat(k), service_time: "10:00:00", service_type: "sabado", preacher_person: pr, preacher_name: pr ? null : "Hno. Joel Navarro (Lodi)",
     title, topic, men: 14 + k % 3, women: 18 + (k * 2) % 5, youth: 9 + k % 4, children: 7 + k % 3, visitors: k % 3, notes: null, presentation_file: null, presentation_link: null, citations: refs.map((r) => ({ reference: r, comment: null })) }));
   services.forEach((x, k) => Object.assign(x, { superintendent_person: k % 2 ? "p-dan" : "p-me", program: [{ kind: "canto", text: "Canto " + (12 + k) }, { kind: "oracion", person: "p-luis" }, { kind: "canto", text: "Canto " + (48 + k) }, { kind: "oracion", name: "Hno. Joel Navarro (Lodi)" },
-    { kind: "predicacion" }, { kind: "canto", text: "Canto " + (101 + k) }, { kind: "lectura_ley", person: "p-dan", refs: ["Deuteronomio 6:4-7", "Salmos 119:2, 5, 7"] }] }));
+    { kind: "predicacion" }, { kind: "canto", text: "Canto " + (101 + k) }, { kind: "lectura_ley", person: "p-dan", refs: ["Deuteronomio 6:4-7", "Salmos 119:2, 5, 7"] }, { kind: "ley", person: "p-luis" }] }));
   [["Las bestias de Daniel 7", "profetico", 0], ["La segunda venida", "profetico", 1], ["El hijo pródigo", "parabolas", 2]].forEach(([title, topic, k]) => services.push({ id: "sv-l" + k, church_id: "o-lodi", service_date: sat(k), service_time: "10:00:00", service_type: "sabado",
     preacher_person: null, preacher_name: "Hno. Joel Navarro", title, topic, men: 9, women: 11, youth: 6, children: 4, visitors: k, notes: null, presentation_file: null, presentation_link: null, citations: [{ reference: "Daniel 7:1", comment: null }] }));
   meetings.push({ id: "mt-1", organization_id: "o-oak", title: "Junta de directiva", kind: "directiva", first_date: dAdd(-30), start_time: "19:00:00", place: "Salón de la iglesia", repeat: "biweekly", until: null, notes: null },
@@ -526,18 +526,8 @@ const RPC = {
     return ok(days.map((d) => { const sv = services.filter((x) => x.church_id === a.p_church && x.service_date === d);
       return { day: d, counted: Math.max(0, ...sv.filter((x) => !x.society_id).map((x) => x.men + x.women + x.youth + x.children + x.visitors)), in_rolls: new Set(sv.flatMap((x) => roll[x.id] || [])).size, visitors: new Set(sv.flatMap((x) => svVisitors[x.id] || [])).size, services: sv.length }; })); },
   person_set_preaches: (a) => { window.__MOCK.calls.push(["preaches", a]); people.find((p) => p.id === a.p_person).preaches = a.p_on; return ok(null); },
-  preachers_list: (a) => ok(people.filter((p) => p.preaches && p.status === "active").map((p) => ({ id: p.id, name: p.first_name + " " + p.last_name, church: orgN(p.church_id), own: p.church_id === a.p_church,
-    busy: assignments.filter((x) => x.preacher_person === p.id && x.service_date === a.p_date && ["pendiente", "confirmado"].includes(x.status)).map((x) => orgN(x.church_id)).join(", ") || null,
-    unavailable: away.some((u) => u.person_id === p.id && a.p_date >= u.from_date && a.p_date <= u.to_date), upcoming: 0 }))),
-  preaching_list: (a) => ok(assignments.filter((x) => desc(a.p_org).includes(x.church_id) && x.service_date >= a.p_from && x.service_date <= a.p_to).sort((x, y) => x.service_date.localeCompare(y.service_date))
-    .map((x) => ({ ...x, church: orgN(x.church_id), preacher: name(x.preacher_person), preacher_church: orgN(people.find((p) => p.id === x.preacher_person).church_id), can_edit: managed.has(x.church_id) }))),
-  preaching_assign: (a) => { const p = a.p; window.__MOCK.calls.push(["assign", p]); if (!managed.has(p.church_id)) return err("Not allowed");
-    if (assignments.some((x) => x.preacher_person === p.preacher_person && x.service_date === p.service_date && ["pendiente", "confirmado"].includes(x.status))) return err("This preacher already has a preaching that day");
-    if (away.some((u) => u.person_id === p.preacher_person && p.service_date >= u.from_date && p.service_date <= u.to_date)) return err("This preacher is not available that day");
-    assignments.push({ id: id("pa"), church_id: p.church_id, service_date: p.service_date, service_time: p.service_time || null, service_type: p.service_type || "sabado", preacher_person: p.preacher_person, status: "pendiente", note: p.note || null, requested_name: name("p-me") });
-    notices.unshift({ id: id("n"), person_id: p.preacher_person, title: "Le piden predicar en " + orgN(p.church_id), body: p.service_date, created_at: new Date().toISOString(), read_at: null }); return ok("pa"); },
   preaching_cancel: (a) => { Object.assign(assignments.find((x) => x.id === a.p_id), { status: "cancelado" }); return ok(null); },
-  my_preaching: () => ok(myAssign().map((x) => ({ ...x, church: orgN(x.church_id) }))),
+  my_duties: () => ok(myAssign().map((x) => ({ ...x, church: orgN(x.church_id), society: x.society_id ? orgN(x.society_id) : null, role: x.role || "predicador" }))),
   preaching_answer: (a) => { window.__MOCK.calls.push(["answer", a]); const x = assignments.find((y) => y.id === a.p_id); if (!a.p_accept && !a.p_note) return err("Enter the reason");
     Object.assign(x, { status: a.p_accept ? "confirmado" : "rechazado", answer_note: a.p_note || null }); return ok(null); },
   my_unavailable: () => ok(away.filter((u) => u.person_id === "p-me")),
@@ -650,6 +640,7 @@ const RPC = {
       const st = r.status !== "assigned" ? r.status : gone ? "declined" : x.status === "confirmado" ? "confirmed" : "waiting", open = ["open", "declined"].includes(st);
       return { ...r, church: orgN(r.church_id), status: st, preacher: x ? name(x.preacher_person) : null, preacher_church: x ? orgN(P(x.preacher_person).church_id) : null, answer_note: x ? x.answer_note : null,
         approver: orgN(stepOrg(r.church_id)), can_decide: open && zoneLead, can_cancel: (open || st === "waiting" || st === "confirmed") && managed.has(r.church_id) }; })),
+    preacher_request_roles: () => ok(asks.map((r) => ({ id: r.id, role: r.role || "predicador" }))),
     preacher_request_create: (a) => { const p = a.p; window.__MOCK.calls.push(["ask_create", p]); if (!managed.has(p.church_id)) return err("Not allowed"); if (!p.service_date || p.service_date < dAdd(0)) return err("Choose a date from today on");
       if (asks.some((r) => r.church_id === p.church_id && r.service_date === p.service_date && r.service_type === p.service_type && r.status === "open")) return err("There is already a request for that service");
       asks.push({ ...p, id: id("ask"), min_rank: p.min_rank || null, service_time: p.service_time || null, status: "open", requested_name: name("p-me"), created_at: now() }); return ok("ask"); },
@@ -659,7 +650,7 @@ const RPC = {
           busy: assignments.filter((x) => x.preacher_person === o.person_id && x.service_date === r.service_date && ["pendiente", "confirmado"].includes(x.status)).map((x) => orgN(x.church_id)).join(", ") || null,
           away: o.person_id === "p-dan" && r.id === "ask-1", upcoming: assignments.filter((x) => x.preacher_person === o.person_id && ["pendiente", "confirmado"].includes(x.status)).length }; })); },
     preacher_request_assign: (a) => { window.__MOCK.calls.push(["ask_assign", a]); if (!zoneLead) return err("Not allowed"); const r = asks.find((x) => x.id === a.p_id), aid = id("pa");
-      assignments.push({ id: aid, church_id: r.church_id, service_date: r.service_date, service_time: r.service_time, service_type: r.service_type, preacher_person: a.p_person, status: "pendiente", note: r.note, requested_name: name("p-me") });
+      assignments.push({ id: aid, church_id: r.church_id, service_date: r.service_date, service_time: r.service_time, service_type: r.service_type, role: r.role || "predicador", preacher_person: a.p_person, status: "pendiente", note: r.note, requested_name: name("p-me") });
       Object.assign(r, { status: "assigned", assignment_id: aid }); return ok(null); },
     preacher_request_reject: (a) => { window.__MOCK.calls.push(["ask_reject", a]); if (!zoneLead) return err("Not allowed"); Object.assign(asks.find((x) => x.id === a.p_id), { status: "rejected", decision_note: a.p_note }); return ok(null); },
     preacher_request_cancel: (a) => { window.__MOCK.calls.push(["ask_cancel", a]); const r = asks.find((x) => x.id === a.p_id); const x = assignments.find((y) => y.id === r.assignment_id); if (x) x.status = "cancelado"; Object.assign(r, { status: "cancelled", decision_note: a.p_reason }); return ok(null); },
@@ -690,6 +681,60 @@ const RPC = {
         steps: [{ level: "local", org: P(a.p_person).church_id, status: "approved", by_name: name("p-me") }, { level: "zone", org: "o-zsw", status: "pending" }] }); return ok("mv"); },
     move_decide: (a) => { window.__MOCK.calls.push(["move_decide", a]); const m = moves.find((x) => x.id === a.p_id), st = m.steps.find((s) => s.status === "pending");
       Object.assign(st, { status: a.p_ok ? "approved" : "rejected", by_name: name("p-me") }); if (!a.p_ok) m.status = "rejected"; else if (!m.steps.some((s) => s.status === "pending")) m.status = "approved"; return ok(null); },
+  });
+}
+
+// ---- schedule (Programa) and official letters ----
+{
+  const OBR = ["p-me", "p-dan", "p-luis", "p-pedro", "p-osc", "p-rene"], par = (i) => (orgs.find((o) => o.id === i) || {}).parent_id, kind = (i) => (orgs.find((o) => o.id === i) || {}).kind, P = (i) => people.find((p) => p.id === i), now = () => new Date().toISOString();
+  const may = (church, soc) => managed.has(church) || (role === "society" && soc === "s-oakland-juvenil"), on = (x) => ["pendiente", "confirmado"].includes(x.status);
+  const grp = (p, church, soc) => (OBR.includes(p.id) && (p.church_id === church || (kind(soc) !== "department" && par(p.church_id) === par(church))) ? "obrero" : p.church_id === church && soc ? "grey" : null);
+  const app = (i) => OBR.includes(i) || i === "p-ana" || people.indexOf(P(i)) % 2 === 0, lab = (x) => ({ predicador: "Predicador", superintendente: "Superintendente", dinamica: "Dinámica", refrigerio: "Refrigerio" }[x.role || "predicador"] || x.role_label);
+  const mins = (h) => (h ? +h.slice(0, 2) * 60 + +h.slice(3, 5) : null), clash = (p, church, d, h) => assignments.some((x) => x.preacher_person === p && x.service_date === d && on(x) && x.church_id !== church && (mins(x.service_time) === null || mins(h) === null || Math.abs(mins(x.service_time) - mins(h)) < 180));
+  if (window.__PRACTICE && role !== "natsv") { const sat = (k) => { const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay()) % 7) + 7 * k); return isoD(d); };
+    [[1, "superintendente", "p-ana", "confirmado"], [1, "predicador", "p-luis", "confirmado"], [1, "refrigerio", null, "confirmado", "Familia Ramírez"], [2, "superintendente", "p-luis", "rechazado"], [2, "predicador", "p-pedro", "pendiente"]].forEach(([k, r, p, status, nm]) => assignments.push({ id: id("pa"), church_id: "o-oak", society_id: "s-oakland-juvenil", service_date: sat(k), service_time: "14:00:00", service_type: "juvenil", role: r, preacher_person: p, person_name: nm || null, no_app: !p, status, answer_note: status === "rechazado" ? "Estaré de viaje" : null, requested_name: "Ana Morales" })); }
+  const letters = []; let ln = 0;
+  const names = { local: "Salomón Hernández", enc: "Daniel Pérez", zone: "Salomón Hernández", natsv: "Salomón Hernández", master: "Administrador" }, my = names[role] || "Salomón Hernández";
+  const stepsOf = (l) => { const k = kind(l.origin), nat = k === "church" ? par(par(l.origin)) : k === "zone" ? par(l.origin) : k === "national" ? l.origin : null, sv = nat === "o-sv", out = [];
+    if (k !== "national") out.push({ turn: 0, label: "origin", oid: l.origin }); if (k === "church" && l.reach !== "church" && !sv) out.push({ turn: 1, label: "zone", oid: par(l.origin) });
+    if (k === "national" || l.reach === "national") sv ? out.push({ turn: 2, label: "national", oid: nat }) : ["national_secretario", "national_encargado"].forEach((x) => out.push({ turn: 2, label: x, oid: nat }));
+    if (l.reach === "international") orgs.filter((o) => o.kind === "national" && o.id !== nat).forEach((o) => out.push({ turn: 3, label: "country", oid: o.id })); return out.map((s) => ({ ...s, org: orgN(s.oid), ...(l.sigs.find((g) => g.label === s.label && g.oid === s.oid) || {}) })); };
+  const missing = (l) => { const m = stepsOf(l).filter((s) => !s.name), t = Math.min(...m.map((s) => s.turn)); return m.filter((s) => s.turn === t); };
+  const mineStep = (l, org) => (l.status === "review" ? missing(l).find((s) => s.oid === org && (role === "master" || myPositions.some((p) => p.organization_id === org))) : null);
+  const signIt = (l, s, nm, sig = {}) => { l.sigs.push({ label: s.label, oid: s.oid, name: nm, role: (s.label === "national_encargado" ? "Encargado" : "Secretario") + " · " + orgN(s.oid), at: now(), picture: sig.picture || null });
+    if (!missing(l).length) Object.assign(l, { status: "approved", approved_at: now(), number: `CAR-${{ church: "IG", zone: "CZ", national: "CN", international: "CI" }[kind(l.origin)]}-${now().slice(0, 4)}-${String(++ln).padStart(3, "0")}` }); };
+  const L = (origin, reach, title, body, signers, extra = {}) => { const l = { id: id("lt"), origin, reach, reach_org: reach === "church" ? origin : reach === "international" ? "o-int" : reach === "zone" ? (kind(origin) === "zone" ? origin : par(origin)) : kind(origin) === "church" ? par(par(origin)) : kind(origin) === "zone" ? par(origin) : origin, audience: "office", addressee: null, title, body, link: null, status: "review", sigs: [], sent_at: now(), created_name: signers[0], ...extra }; signers.forEach((n) => signIt(l, missing(l)[0], n)); letters.unshift(l); return l; };
+  if (window.__PRACTICE) {
+    L("o-oak", "church", "Constancia de membresía", "Por medio de la presente hacemos constar que la hermana Elena Ramírez es miembro activo de esta iglesia.", ["Salomón Hernández"], { addressee: "A quien corresponda" });
+    L("o-oak", "zone", "Permiso para usar el salón de la zona", "Pedimos permiso para usar el salón el domingo 14 para la reunión de jóvenes.", ["Salomón Hernández"]);
+    L("o-lodi", "national", "Ayuda para reparar el techo", "La iglesia de Lodi pide el apoyo de la administración nacional para reparar el techo del templo.", ["Ruth Medina"]);
+    const back = L("o-oak", "national", "Invitación al aniversario", "Invitamos a la administración nacional al aniversario de la iglesia.", ["Salomón Hernández"]); Object.assign(back, { status: "returned", decision_note: "Falta la fecha del aniversario.", decided_name: "Joel Navarro" });
+    L("o-zsw", "zone", "Reunión de encargados", "Los esperamos el primer domingo del mes a las 10:00.", ["Joel Navarro"], { audience: "churches" });
+    if (role === "natsv") L("o-usa", "international", "Carta de comunión entre naciones", "Proponemos una carta de comunión firmada por todos los países.", ["Marta Solís", "Elías Prado"]);
+    if (role === "natsv") L("o-ss", "national", "Pedido de himnarios", "La iglesia de San Salvador pide cuarenta himnarios.", ["Óscar Melgar"]);
+  }
+  const up = (i) => { const out = []; let o = i; while (o) { out.push(o); o = par(o); } return out; };
+  const box = (l, org) => { const st = stepsOf(l); if (l.origin === org) return "mine"; if (["review", "returned"].includes(l.status)) return st.some((s) => s.oid === org && s.turn <= Math.min(...missing(l).map((x) => x.turn))) ? "steps" : null;
+    if (l.status !== "approved" || l.reach === "church") return null; return st.some((s) => s.oid === org) || l.reach_org === org || (l.reach === "international" && kind(org) === "national") || (l.audience === "churches" && up(org).includes(l.reach_org)) ? "in" : null; };
+  const view = (l, org) => ({ ...l, box: box(l, org), origin: orgN(l.origin), origin_org: l.origin, reach_name: orgN(l.reach_org), my_turn: !!mineStep(l, org), waiting: l.status === "review" ? missing(l) : [] });
+  Object.assign(RPC, {
+    duty_people: (a) => (may(a.p_church, a.p_society) ? ok(people.filter((p) => p.status === "active").map((p) => ({ id: p.id, name: name(p.id), church: orgN(p.church_id), grp: grp(p, a.p_church, a.p_society), own: p.church_id === a.p_church, has_app: app(p.id) })).filter((p) => p.grp).sort((x, y) => y.own - x.own || x.name.localeCompare(y.name))) : err("Not allowed")),
+    duty_days: (a) => ok([...assignments.filter((x) => x.preacher_person && on(x) && x.service_date >= a.p_from && x.service_date <= a.p_to).map((x) => ({ person_id: x.preacher_person, service_date: x.service_date, service_time: x.service_time, church: orgN(x.church_id), same_church: x.church_id === a.p_church, part: lab(x), away: false })),
+      ...away.flatMap((u) => { const out = []; for (let d = new Date(u.from_date + "T12:00:00"); isoD(d) <= u.to_date; d.setDate(d.getDate() + 1)) out.push({ person_id: u.person_id, service_date: isoD(d), away: true }); return out; })]),
+    duties_list: (a) => ok(assignments.filter((x) => (x.society_id === a.p_org || desc(a.p_org).includes(x.church_id)) && x.service_date >= a.p_from && x.service_date <= a.p_to).sort((x, y) => (x.service_date + (x.service_time || "99")).localeCompare(y.service_date + (y.service_time || "99")))
+      .map((x) => ({ ...x, role: x.role || "predicador", role_label: x.role_label || null, society_id: x.society_id || null, society: x.society_id ? orgN(x.society_id) : null, church: orgN(x.church_id), person_id: x.preacher_person || null, person: x.preacher_person ? name(x.preacher_person) : x.person_name, person_church: x.preacher_person ? orgN(P(x.preacher_person).church_id) : null, is_obrero: OBR.includes(x.preacher_person), no_app: !!x.no_app, can_edit: may(x.church_id, x.society_id) }))),
+    duties_save: (a) => { const p = a.p; window.__MOCK.calls.push(["duties", p]); if (!may(p.church_id, p.society_id)) return err("Not allowed"); const skipped = []; let saved = 0;
+      p.cancel.forEach((i) => { const x = assignments.find((y) => y.id === i); if (x) x.status = "cancelado"; });
+      p.add.forEach((d) => { const who = d.person && P(d.person), why = d.service_date < dAdd(0) ? "date" : !who && !d.name ? "who" : who && !grp(who, p.church_id, p.society_id) ? "who" : ["predicador", "superintendente"].includes(d.role) && assignments.some((x) => on(x) && x.church_id === p.church_id && (x.society_id || null) === (p.society_id || null) && x.service_date === d.service_date && x.service_type === d.service_type && (x.service_time || "").slice(0, 5) === (d.service_time || "") && (x.role || "predicador") === d.role) ? "taken"
+          : who && away.some((u) => u.person_id === d.person && d.service_date >= u.from_date && d.service_date <= u.to_date) ? "away" : who && clash(d.person, p.church_id, d.service_date, d.service_time) ? "busy" : null;
+        if (why) return skipped.push({ date: d.service_date, role: d.role, person: d.person, name: who ? name(d.person) : d.name, why }); const no_app = !who || !app(d.person); saved++;
+        assignments.push({ id: id("pa"), church_id: p.church_id, society_id: p.society_id || null, service_date: d.service_date, service_time: d.service_time ? d.service_time + ":00" : null, service_type: d.service_type, role: d.role, role_label: d.label || null, preacher_person: d.person || null, person_name: who ? null : d.name, no_app, status: no_app ? "confirmado" : "pendiente", note: d.note || null, requested_name: my }); });
+      return ok({ saved, cancelled: p.cancel.length, skipped }); },
+    letters_list: (a) => ok(letters.map((l) => view(l, a.p_org)).filter((l) => l.box)),
+    letter_get: (a) => { const l = letters.find((x) => x.id === a.p_id), v = l && view(l, a.p_org); if (!v || !v.box) return err("Not allowed"); const own = myPositions.some((p) => p.organization_id === l.origin) || role === "master"; return ok({ ...v, steps: stepsOf(l), can_edit: l.status === "returned" && own, can_cancel: ["review", "returned"].includes(l.status) && own }); },
+    letter_send: (a) => { window.__MOCK.calls.push(["letter_send", a]); const p = a.p; let l = p.id && letters.find((x) => x.id === p.id); if (l) Object.assign(l, { sigs: [], status: "review", decision_note: null, sent_at: now() }); const n = L(l ? l.origin : p.origin_org, p.reach, p.title, p.body, [], { audience: p.audience, addressee: p.addressee || null, link: p.link || null, created_name: my }); if (l) letters.splice(letters.indexOf(l), 1); signIt(n, missing(n)[0], my, a.p_sig); return ok(n.id); },
+    letter_decide: (a) => { window.__MOCK.calls.push(["letter_decide", a]); const l = letters.find((x) => x.id === a.p_id), s = mineStep(l, a.p_org); if (!s) return err("Not allowed"); if (a.p_ok) signIt(l, s, my, a.p_sig); else { if (!a.p_note) return err("Enter the reason"); Object.assign(l, { status: "returned", decision_note: a.p_note, decided_name: my }); } return ok(null); },
+    letter_cancel: (a) => { window.__MOCK.calls.push(["letter_cancel", a]); Object.assign(letters.find((x) => x.id === a.p_id), { status: "cancelled", decision_note: a.p_reason, decided_name: my }); return ok(null); },
   });
 }
 

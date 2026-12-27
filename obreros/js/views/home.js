@@ -4,6 +4,8 @@ import { html, raw, setHTML, $, $$, fmtDate } from "../../../js/util.js";
 import { modal, toast, empty } from "../../../js/ui.js";
 import * as api from "../api.js";
 import { svg, ICON, initials } from "../main.js";
+// "Predicador", "Superintendente"… or the part someone wrote
+const partName = (a) => (a.role === "otro" ? a.role_label || t("role_otro") : t("role_" + (a.role || "predicador")));
 import { rankLabel, svcLabel, timeLabel, longDate, credentialId } from "./common.js";
 
 export function credential(me) {
@@ -29,7 +31,7 @@ export function wireCredential(me) {
 export function preachCard(a, { big = false, cal = null } = {}) {
   return html`<article class="preach${big ? " big" : ""}" data-id="${a.id}">
     <div class="preach-when">${big ? html`<span class="lbl">${t("nextPreaching")}</span>` : ""}<strong>${longDate(a.service_date)}${a.service_time ? " · " + timeLabel(a.service_time) : ""}</strong></div>
-    <p class="preach-where">${a.church} · ${svcLabel(a.service_type)}${a.note ? html`<br>${a.note}` : ""}</p>
+    <p class="preach-where"><strong>${partName(a)}</strong> · ${a.society ? a.society + " · " : ""}${a.church} · ${svcLabel(a.service_type)}${a.note ? html`<br>${a.note}` : ""}</p>
     ${a.status === "pendiente" ? html`<div class="row"><button type="button" class="primary" data-accept="${a.id}">${t("accept")}</button><button type="button" class="ghost line" data-decline="${a.id}">${t("decline")}</button></div>`
       : html`<div class="row"><span class="badge ok">${t("accepted")}</span>${cal && cal.has(a.id) ? html`<span class="badge">${t("inCalendar")}</span>` : html`<button type="button" class="link-btn" data-cal="${a.id}">${t("addCalendar")}</button>`}</div>`}
   </article>`;

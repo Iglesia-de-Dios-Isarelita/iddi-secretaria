@@ -53,6 +53,8 @@ const calls = (page, kind) => page.evaluate((k) => window.__MOCK.calls.filter((c
 { const { page, errors } = await open("practica=1&role=member");
   await page.waitForSelector(".cg-hero");
   check("member home shows the church and service times", (await page.textContent(".cg-hero")).includes("Oakland") && (await page.textContent(".cg-hero")).includes("Sábado"));
+  check("member is asked to take part in a sociedad's service", (await page.textContent("#duties")).includes("Superintendente · Sociedad Femenil"));
+  await page.click("#duties [data-yes]"); await page.waitForSelector("#duties .badge.ok"); check("member accepts from Congregación", (await page.evaluate(() => window.__MOCK.calls.filter((c) => c[0] === "duty")))[0][1].p_accept === true);
   check("member sees no administration menu", (await page.locator(".side [data-nav]").count()) === 4 && !(await page.isVisible(".tag-admin")));
   check("member sees church, national and own-society news, not other societies'", (await page.textContent("#view")).includes("Santa Cena") && (await page.textContent("#view")).includes("Ayuno nacional") && !(await page.textContent("#view")).includes("Convivio juvenil"));
   await page.click('.side [data-nav="perfil"]'); await page.waitForSelector(".fam");

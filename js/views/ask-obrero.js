@@ -14,14 +14,15 @@ const TONE = { open: "warn", declined: "bad", waiting: "info", confirmed: "ok", 
 
 export async function render(view, app) {
   const at = location.hash;
-  const rows = await api.preacherRequests(scopeOf(app));
+  const [rows, roles] = await Promise.all([api.preacherRequests(scopeOf(app)), api.requestRoles(scopeOf(app)).catch(() => [])]);
+  rows.forEach((r) => { r.role = (roles.find((x) => x.id === r.id) || {}).role || "predicador"; });
   if (location.hash !== at) return;
   const editable = app.churches().filter((c) => app.canEdit(c.id));
   const live = rows.filter((r) => ["open", "declined", "waiting", "confirmed"].includes(r.status) && r.service_date >= today()), past = rows.filter((r) => !live.includes(r));
   const item = (r) => html`<li data-id="${r.id}"><span class="mt-date" aria-hidden="true"><strong>${Number(r.service_date.slice(8, 10))}</strong><small>${fmtDay(r.service_date, { month: "short" })}</small></span>
-    <span class="who grow"><strong>${r.church}</strong><small>${fmtDay(r.service_date, { weekday: "long", day: "numeric", month: "long" })}${r.service_time ? " · " + fmtTime(r.service_time) : ""} · ${t("st2_" + r.service_type)}</small>
+    <span class="who grow"><strong>${r.church}</strong><small>${fmtDay(r.service_date, { weekday: "long", day: "numeric", month: "long" })}${r.service_time ? " · " + fmtTime(r.service_time) : ""} · ${t("st2_" + r.service_type)}</small><small>${t("askedPart")} <strong>${t("role_" + r.role)}</strong></small>
       ${r.min_rank ? html`<small class="muted">${t("aoMinShort", { rank: rankLabel(r.min_rank) })}</small>` : ""}${r.note ? html`<small class="muted">${r.note}</small>` : ""}
-      ${r.preacher && ["waiting", "confirmed"].includes(r.status) ? html`<small>${t("preacher")}: <strong>${r.preacher}</strong> · ${r.preacher_church}</small>` : ""}
+      ${r.preacher && ["waiting", "confirmed"].includes(r.status) ? html`<small>${t("role_" + r.role)}: <strong>${r.preacher}</strong> · ${r.preacher_church}</small>` : ""}
       ${r.status === "declined" ? html`<small>${t("aoCouldNot", { name: r.preacher })}${r.answer_note ? ": " + r.answer_note : ""}</small>` : ""}
       ${["rejected", "cancelled"].includes(r.status) && r.decision_note ? html`<small>${r.decision_note}</small>` : ""}
       ${["open", "declined"].includes(r.status) && !r.can_decide ? html`<small class="muted">${t("aoWaitingFor", { org: r.approver || "" })}</small>` : ""}</span>
@@ -45,7 +46,7 @@ function askForm(app, editable, done) {
   const m = modal(t("sAskObrero"), html`<form id="ao-f" class="stack" novalidate>
     ${editable.length > 1 ? field(t("churchWord"), html`<select name="church">${options(editable.map((c) => [c.id, c.name]), church)}</select>`) : ""}
     <div class="grid2">${field(t("date") + " *", html`<input type="date" name="date" required min="${today()}">`)}${field(t("time"), html`<input type="time" name="time">`)}</div>
-    ${field(t("serviceType"), html`<select name="type">${options(TYPES.map((k) => [k, t("st2_" + k)]), "sabado")}</select>`)}
+    <div class="grid2">${field(t("serviceType"), html`<select name="type">${options(TYPES.map((k) => [k, t("st2_" + k)]), "sabado")}</select>`)}${field(t("roleWord"), html`<select name="role">${options(["predicador", "superintendente"].map((k) => [k, t("role_" + k)]), "predicador")}</select>`)}</div>
     ${field(t("aoMin"), html`<select name="rank">${options(RANKS.map((r) => [r, rankLabel(r)]), "", t("aoAny"))}</select>`)}
     ${field(t("notes"), html`<textarea name="note" rows="2" maxlength="500" placeholder="${t("preachNotePh")}"></textarea>`)}
     <p class="error-box" id="err" role="alert" hidden></p>
@@ -54,7 +55,7 @@ function askForm(app, editable, done) {
   f.addEventListener("submit", async (e) => {
     e.preventDefault(); err.hidden = true; if (!f.reportValidity()) return;
     const btn = $("[type=submit]", f); btn.disabled = true;
-    try { await api.preacherRequestCreate({ church_id: f.church ? f.church.value : church, service_date: f.date.value, service_time: f.time.value, service_type: f.type.value, min_rank: f.rank.value, note: f.note.value.trim() });
+    try { await api.preacherRequestCreate({ church_id: f.church ? f.church.value : church, service_date: f.date.value, service_time: f.time.value, service_type: f.type.value, role: f.role.value, min_rank: f.rank.value, note: f.note.value.trim() });
       m.close(); toast(t("aoAsked")); done(); }
     catch (x) { btn.disabled = false; err.textContent = friendlyError(x, t); err.hidden = false; }
   });

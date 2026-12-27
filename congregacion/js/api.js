@@ -42,6 +42,10 @@ export const correctionSubmit = (message) => rpc("cg_correction_submit", { p_mes
 export const myCorrections = () => rpc("cg_my_corrections");
 export const setMyPreferences = (language, appearance, accent) => rpc("set_my_preferences", { p_language: language, p_appearance: appearance, p_accent: accent });
 
+// parts of a service I am asked to take (from a sociedad's schedule)
+export const myDuties = () => rpc("my_duties");
+export const dutyAnswer = (id, accept, note) => rpc("preaching_answer", { p_id: id, p_accept: accept, p_note: note || null });
+
 // ---- administrators ----
 export const adminCounts = () => rpc("cg_admin_counts");
 export const churches = () => rpc("cg_churches");

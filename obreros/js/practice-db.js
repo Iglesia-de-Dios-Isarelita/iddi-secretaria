@@ -28,7 +28,7 @@ const me = () => obreros.find((o) => o.person_id === ME);
 
 const preaching = [
   { id: "a-1", person: "p-dan", church: "o-lodi", service_date: sat(0), service_time: "18:00:00", service_type: "sabado_tarde", status: "pendiente", note: "Tema: Profético", answer_note: null },
-  { id: "a-2", person: "p-dan", church: "o-oak", service_date: sat(2), service_time: "10:00:00", service_type: "sabado", status: "confirmado", note: null, answer_note: null },
+  { id: "a-2", person: "p-dan", church: "o-oak", service_date: sat(2), service_time: "10:00:00", service_type: "sabado", status: "confirmado", note: null, answer_note: null, role: "superintendente" },
   { id: "a-3", person: "p-dan", church: "o-eve", service_date: sat(3), service_time: "10:00:00", service_type: "sabado", status: "confirmado", note: "Tema: Parábolas", answer_note: null },
   { id: "a-4", person: "p-luis", church: "o-mad", service_date: sat(1), service_time: "19:00:00", service_type: "miercoles", status: "pendiente", note: null, answer_note: null },
 ];
@@ -67,7 +67,7 @@ window.__MOCK = { preaching, unavailable, salidas, moves, notices, docs, cal: ["
 const log = (k, a) => window.__MOCK.calls.push([k, a]);
 const today = day(0);
 const mine = (arr) => arr.filter((x) => x.person === ME);
-const asg = (a) => ({ id: a.id, church: church(a.church).name, service_date: a.service_date, service_time: a.service_time, service_type: a.service_type, status: a.status, note: a.note });
+const asg = (a) => ({ id: a.id, church: church(a.church).name, service_date: a.service_date, service_time: a.service_time, service_type: a.service_type, status: a.status, note: a.note, role: a.role || "predicador", role_label: null, society: a.society || null });
 
 const RPC = {
   set_my_preferences: (a) => { log("prefs", a); return ok(null); },

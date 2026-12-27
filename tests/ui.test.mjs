@@ -256,7 +256,7 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.locator("dialog [data-cite] input[name=ref]").pressSequentially("efe"); check("typing the first letters suggests the book", (await page.locator("dialog [data-cite] [role=option]").allTextContents()).join() === "Efesios");
   await page.keyboard.press("Enter"); await page.click('dialog [data-cite] [data-n="2"]'); for (const v of [2, 5, 7, 8]) await page.click(`dialog [data-cite] [data-n="${v}"]`);
   check("verses that are not together stay apart", (await page.inputValue("dialog [data-cite] input[name=ref]")) === "Efesios 2:2, 5, 7-8");
-  check("the usual order of the service is ready", (await page.locator("dialog [data-step]").evaluateAll((l) => l.map((x) => x.dataset.step))).join() === "canto,oracion,canto,oracion,predicacion,canto,lectura_ley");
+  check("the usual order of the service is ready", (await page.locator("dialog [data-step]").evaluateAll((l) => l.map((x) => x.dataset.step))).join() === "canto,oracion,canto,oracion,predicacion,canto,lectura_ley,ley");
   await page.locator("dialog [data-step=canto] [data-text]").first().fill("Canto 25"); await page.locator("dialog [data-step=oracion] [data-who-sel]").first().selectOption("p-luis");
   await page.locator("dialog [data-step=oracion] [data-who-sel]").nth(1).selectOption("__visit"); await page.locator("dialog [data-step=oracion] [data-who-txt]").nth(1).fill("Hno. Visita");
   await page.locator("dialog #sup [data-who-sel]").selectOption("p-dan"); const ley = page.locator("dialog [data-step=lectura_ley]"); await ley.locator("[data-who-sel]").selectOption("p-me");
@@ -336,8 +336,15 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.click("dialog #of [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   const od = (await calls(page, "order"))[0];
   check("order saved from the zone with a catalogue item and a free item", od.supplier_id === "o-zsw" && od.lines.length === 2 && od.lines[0].quantity === 25 && od.lines[1].name === "Himnarios de bolsillo");
-  await page.goto(base + "/?practica=1&role=local#/correspondencia/cartas"); await page.waitForSelector(".soon");
-  check("official letters wait for signatures", (await page.textContent(".soon")).includes("firma"));
+  await page.goto(base + "/?practica=1&role=local#/correspondencia/cartas"); await page.waitForSelector("#lt-new");
+  check("letters: local sees its own, not the local letters of others", (await page.textContent("#view")).includes("Constancia de membresía") && !(await page.textContent("#view")).includes("Ayuda para reparar"));
+  const signTyped = async () => { await page.waitForSelector("dialog[open] #sig-go"); await page.click("dialog [data-mode=typed]"); await page.fill("#sig-name", "Salomón Hernández"); await page.check("#sig-ok"); await page.click("#sig-go"); };
+  await page.click("#lt-new"); check("letters: a church chooses local, zone or national, never international", (await page.locator("dialog [name=reach]").evaluateAll((l) => l.map((x) => x.value).join())) === "church,zone,national");
+  check("letters: a local letter does not ask who receives it", !(await page.isVisible("dialog #lt-aud")));
+  await page.check("dialog [name=reach][value=national]"); await page.fill("dialog [name=title]", "Permiso de viaje"); await page.fill("dialog [name=body]", "Texto"); await page.click("dialog #lf [type=submit]"); await signTyped();
+  await page.waitForFunction(() => !document.querySelector("dialog[open]")); check("letters: sent to the nation, it waits for the zone first", (await page.locator("li", { hasText: "Permiso de viaje" }).textContent()).includes("Espera la firma de Zona Suroeste"));
+  await page.locator("li", { hasText: "Invitación al aniversario" }).click(); await page.click("#lt-fix"); await page.fill("dialog [name=body]", "Será el 14 de marzo."); await page.click("dialog #lf [type=submit]"); await signTyped();
+  await page.waitForFunction(() => !document.querySelector("dialog[open]")); check("letters: a returned letter is corrected and sent again", (await calls(page, "letter_send"))[1].p.id && (await page.locator("li", { hasText: "Invitación al aniversario" }).textContent()).includes("En revisión"));
   check("release 4 local run: no errors", !errors.length, errors.join(" | ")); }
 { const { page, errors } = await open("practica=1&role=zone", "#/correspondencia/circulares"); await page.waitForSelector("[data-tab=out]");
   await page.click("[data-tab=out]"); await page.waitForSelector(".ack-meter");
@@ -387,6 +394,38 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.click('.side [data-group="ajustes"]'); await page.waitForSelector('.nav-sub[data-sub="ajustes/configuracion"]');
   check("Ajustes lists Accesos and Configuración", await page.isVisible('.nav-sub[data-sub="ajustes/configuracion"]'));
   check("settings run: no errors", !errors.length, errors.join(" | ")); }
+// the schedule of a sociedad: one to three months, obrero or grey, extra parts, one save
+{ const { page, errors } = await open("practica=1&role=society", "#/cultos/programa"); await page.waitForSelector(".pg-card");
+  const n1 = await page.locator(".pg-card").count(); await page.selectOption("#pg-months", "3"); await page.waitForFunction((n) => document.querySelectorAll(".pg-card").length > n, n1); const n3 = await page.locator(".pg-card").count();
+  check("schedule: one month gives 4 or 5 dates, three months 12 to 14", n1 >= 4 && n1 <= 5 && n3 >= 12 && n3 <= 14, `${n1}/${n3}`);
+  check("schedule: shows who accepted, who could not and who has no app", /Confirmado/.test(await page.textContent(".pg-list")) && (await page.textContent(".pg-list")).includes("Estaré de viaje") && (await page.textContent(".pg-list")).includes("Anotado, sin la app"));
+  const card = page.locator(".pg-card").nth(4), part = (r) => card.locator(".pg-part", { hasText: r }).first();
+  await part("Superintendente").locator("[data-grp=grey]").click(); const grey = await part("Superintendente").locator("[data-person] option").allTextContents();
+  check("schedule: grey lists the members, not the obreros", grey.some((x) => x.includes("Marta Ríos")) && !grey.some((x) => x.includes("Daniel Pérez")));
+  await part("Superintendente").locator("[data-person]").selectOption("p-marta"); await part("Predicador").locator("[data-person]").selectOption("p-pedro");
+  await card.locator("[data-add=refrigerio]").click(); await part("Refrigerio").locator("[data-person]").selectOption("__write"); await part("Refrigerio").locator("[data-name]").fill("Familia López");
+  await page.evaluate(() => { location.hash = "#/inicio"; }); await page.waitForSelector(".kpis"); await page.evaluate(() => { location.hash = "#/cultos/programa"; }); await page.waitForSelector(".pg-card");
+  check("schedule: what was typed stays when looking at another screen", (await part("Superintendente").locator("[data-person]").inputValue()) === "p-marta");
+  await page.click("#pg-save"); await page.waitForFunction(() => window.__MOCK.calls.some((c) => c[0] === "duties")); const d = (await calls(page, "duties"))[0];
+  check("schedule: saved at once, only what changed", d.society_id === "s-oakland-juvenil" && d.add.map((x) => x.role + ":" + (x.person || x.name)).sort().join() === "predicador:p-pedro,refrigerio:Familia López,superintendente:p-marta" && !d.cancel.length, JSON.stringify(d));
+  await page.waitForFunction(() => document.querySelector("#pg-save") && !document.querySelector("#pg-undo")); check("schedule run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/cultos"); await page.waitForSelector("#new");
+  await page.evaluate(async () => { const a = await import("/js/api.js"); const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; await a.dutiesSave({ church_id: "o-oak", society_id: null, cancel: [], add: [{ service_date: day, service_type: "especial", role: "superintendente", person: "p-dan" }, { service_date: day, service_type: "especial", role: "predicador", person: "", name: "Hno. Visita" }] }); });
+  await page.click("#new"); await page.waitForSelector("dialog #sf"); await page.selectOption("dialog [name=service_type]", "especial"); await page.waitForSelector("#from-pg:not([hidden])");
+  check("service record: names come from that day's schedule", (await page.inputValue("dialog #sup [data-who-sel]")) === "p-dan" && (await page.inputValue("dialog input[name=preacher_name]")) === "Hno. Visita"); check("prefill run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=local", "#/cultos/programa"); await page.waitForSelector(".pg-card");
+  const txt = await page.textContent("#view"); check("church schedule: Friday, Sabbath morning and afternoon, obreros only", ["Viernes", "Sábado (mañana)", "Sábado (tarde)"].every((x) => txt.includes(x)) && !(await page.locator("[data-grp]").count()) && !(await page.locator("[data-person] option", { hasText: "Marta Ríos" }).count()));
+  const c0 = page.locator(".pg-card", { hasText: "Sábado (mañana)" }).nth(1); await c0.locator("[data-person]").first().selectOption("p-luis"); const o2 = c0.locator("[data-person]").nth(1);
+  check("church schedule: an obrero with a sociedad that day can also serve here", (await o2.locator("option", { hasText: "Luis Castro" }).textContent()).includes("ese día también") && !(await o2.locator("option", { hasText: "Luis Castro" }).isDisabled()));
+  check("church schedule run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=zone", "#/correspondencia/cartas"); await page.waitForSelector("#lt-turn");
+  check("letters: the zone has two waiting for its signature", (await page.locator("#lt-turn li").count()) === 2);
+  await page.locator("#lt-turn li", { hasText: "Permiso para usar" }).click(); await page.click("#lt-no"); await page.fill("dialog #rf [name=reason]", "Falta la hora"); await page.click("dialog #rf [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("letters: the zone returns one with the reason", (await calls(page, "letter_decide"))[0].p_ok === false && (await page.locator("#lt-turn li").count()) === 1);
+  await page.click("#lt-turn li"); await page.click("#lt-yes"); await page.click("dialog [data-mode=typed]"); await page.fill("#sig-name", "Salomón Hernández"); await page.check("#sig-ok"); await page.click("#sig-go"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+  check("letters: after the zone signs, it waits for the nation", (await page.locator("li", { hasText: "Ayuda para reparar" }).textContent()).includes("Secretario Nacional")); check("letters zone run: no errors", !errors.length, errors.join(" | ")); }
+{ const { page, errors } = await open("practica=1&role=natsv", "#/correspondencia/cartas"); await page.waitForSelector("#lt-turn");
+  check("letters: El Salvador signs the international letter and its churches' letters directly", (await page.locator("#lt-turn li").count()) === 2); check("letters El Salvador run: no errors", !errors.length, errors.join(" | ")); }
 { const { page, errors } = await open("practica=1&role=society", "#/inicio"); await page.waitForSelector(".side");
   check("society secretary does not see Ajustes", !(await page.isVisible('.side [data-group="ajustes"]')));
   check("settings society run: no errors", !errors.length, errors.join(" | ")); }
@@ -416,9 +455,9 @@ await page.screenshot({ path: "/tmp/r1-local.png", fullPage: true });
   await page.goto(base + "/?practica=1&role=local#/cultos/calendario"); await page.waitForSelector("#new");
   await page.click("#new"); const iso = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 7); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
   await page.fill("dialog input[name=date]", iso); await page.dispatchEvent("dialog input[name=date]", "change"); await page.waitForFunction(() => document.querySelector("dialog select[name=preacher]").options.length > 1);
-  check("a preacher already booked that day cannot be chosen", await page.evaluate(() => [...document.querySelector("dialog select[name=preacher]").options].some((o) => o.disabled && o.textContent.includes("ya predica"))));
+  check("a preacher already booked that day cannot be chosen", await page.evaluate(() => [...document.querySelector("dialog select[name=preacher]").options].some((o) => o.disabled && o.textContent.includes("está en Lodi"))));
   await page.selectOption("dialog select[name=preacher]", "p-dan"); await page.click("dialog #af [type=submit]"); await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-  check("preacher asked for that date", (await calls(page, "assign")).some((c) => c.preacher_person === "p-dan" && c.service_date === iso));
+  check("preacher asked for that date", (await calls(page, "duties")).some((c) => c.add[0].person === "p-dan" && c.add[0].service_date === iso && c.add[0].role === "predicador"));
   await page.goto(base + "/?practica=1&role=local#/mis-predicaciones"); await page.waitForSelector("[data-yes]");
   await page.click("[data-yes]"); await page.waitForFunction(() => window.__MOCK.calls.some((c) => c[0] === "answer"));
   check("preacher accepts his request", (await calls(page, "answer"))[0].p_accept === true);

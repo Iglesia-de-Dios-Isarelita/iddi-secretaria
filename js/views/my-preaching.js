@@ -6,9 +6,10 @@ import { field, empty, modal, toast } from "../ui.js";
 import * as api from "../api.js";
 import { today, fmtDay, fmtTime } from "../dates.js";
 import { addToCalendar } from "../calendar.js";
+import { partName } from "./schedule.js";
 
 // what goes on the calendar for one preaching (the .ics file uses it when Google Calendar is not linked yet)
-const calEvent = (r) => ({ title: `${t("preachAt")} · ${r.church}`, date: r.service_date, time: r.service_time, minutes: 90, place: r.church_address || "", notes: r.note || "" });
+const calEvent = (r) => ({ title: `${(r.role || "predicador") === "predicador" ? t("preachAt") : partName(r)} · ${[r.society, r.church].filter(Boolean).join(" · ")}`, date: r.service_date, time: r.service_time, minutes: 90, place: r.church_address || "", notes: r.note || "" });
 
 export async function render(view) {
   const at = location.hash;
@@ -17,7 +18,7 @@ export async function render(view) {
   if (location.hash !== at) return;
   const td = today(), open = rows.filter((r) => r.status === "pendiente" && r.service_date >= td), next = rows.filter((r) => r.status === "confirmado" && r.service_date >= td);
   const item = (r, actions) => html`<li data-id="${r.id}"><span class="mt-date" aria-hidden="true"><strong>${Number(r.service_date.slice(8, 10))}</strong><small>${fmtDay(r.service_date, { month: "short" })}</small></span>
-    <span class="who grow"><strong>${r.church}</strong><small>${fmtDay(r.service_date, { weekday: "long", day: "numeric", month: "long" })}${r.service_time ? " · " + fmtTime(r.service_time) : ""} · ${t("st2_" + r.service_type)}</small>
+    <span class="who grow"><strong>${partName(r)} · ${[r.society, r.church].filter(Boolean).join(" · ")}</strong><small>${fmtDay(r.service_date, { weekday: "long", day: "numeric", month: "long" })}${r.service_time ? " · " + fmtTime(r.service_time) : ""} · ${t("st2_" + r.service_type)}</small>
       ${r.note ? html`<small class="muted">${r.note}</small>` : ""}${r.requested_name ? html`<small class="muted">${t("askedBy", { name: r.requested_name })}</small>` : ""}</span>
     ${actions ? html`<span class="row"><button type="button" class="ghost danger-text" data-no>${t("decline")}</button><button type="button" class="primary" data-yes>${t("accept")}</button></span>`
       : html`<span class="row"><button type="button" class="soft" data-cal>📅 ${t("addCalendar")}</button><button type="button" class="ghost" data-no>${t("cannotGo")}</button></span>`}</li>`;

@@ -67,6 +67,7 @@ const prayers = [
 const corrections = [{ id: "c-1", person_id: "p-jose", church_id: "o-oak", message: "Mi fecha de bautismo es 2 de marzo de 1996, no de 1997.", status: "open", note: null, created_at: ago(2), handled_at: null }];
 
 // ---- who is signed in ----
+const duties = [{ id: "du-1", person: "p-rosa", church: "Oakland", society: "Sociedad Femenil", service_date: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10), service_time: "14:00:00", service_type: "femenil", role: "superintendente", role_label: null, status: "pendiente" }];
 const ME = { member: "p-rosa", secretario: "p-me", encargado: "p-dan", society: "p-ana", zone: "p-zone" }[role] || "p-rosa";
 const UID = { member: "u-rosa", secretario: "u-me", encargado: "u-dan", society: "u-ana", zone: "u-zone" }[role] || "u-rosa";
 const meP = () => people.find((p) => p.id === ME);
@@ -109,6 +110,8 @@ const RPC = {
       positions: isAdmin() ? myPos().map((x) => ({ title: x.title, custom_title: null, organization_id: x.organization_id, kind: org(x.organization_id).kind, org_name: org(x.organization_id).name })) : [],
       write_orgs: isAdmin() ? [...adminOrgs(), ...societyOrgs()].map((oid) => ({ id: oid, name: org(oid).name, kind: org(oid).kind, subtype: org(oid).subtype })) : [],
       scopes: isAdmin() ? orgs.filter((o) => scope().has(o.id)).map((o) => ({ id: o.id, name: o.name, kind: o.kind, parent_id: o.parent_id, subtype: o.subtype })) : [] }); },
+  my_duties: () => ok(duties.filter((d) => d.person === ME)),
+  preaching_answer: (a) => { log("duty", a); const d = duties.find((x) => x.id === a.p_id && x.person === ME); if (!d) return err("Not allowed"); if (!a.p_accept && !a.p_note) return err("Enter the reason"); d.status = a.p_accept ? "confirmado" : "rechazado"; return ok(null); },
   cg_me: () => { const v = meP(); const fam = v.family_id && families.find((f) => f.id === v.family_id);
     return ok({ person: { ...v }, societies: subsOf(v.id).map((o) => ({ name: o.name, kind: o.kind, subtype: o.subtype, since: "2020-01-01" })),
       positions: myPos().map((p) => ({ title: p.title, custom_title: null, org_name: org(p.organization_id).name, since: p.start_date })),

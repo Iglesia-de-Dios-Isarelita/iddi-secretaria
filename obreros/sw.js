@@ -1,6 +1,6 @@
 // Offline helper for the installed Obreros app: keeps copies of the app's own files only, never personal data.
 // Requests to the database and to other sites always go straight to the network.
-const CACHE = "iddi-obreros-r2";
+const CACHE = "iddi-obreros-r3";
 self.addEventListener("install", () => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("iddi-obreros") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

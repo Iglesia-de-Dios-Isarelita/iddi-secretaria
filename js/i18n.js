@@ -1,6 +1,7 @@
 // Spanish is the primary language; English is the option.
 import { SHARED } from "./i18n-shared.js";
 import { OBREROS } from "./i18n-obreros.js";
+import { PROGRAM } from "./i18n-program.js";
 
 const own = {
   es: {
@@ -427,8 +428,6 @@ const own = {
     marriedTo: "con {name}", spouseOtherChurch: "Si el cónyuge es miembro de otra iglesia, escriba su nombre.", spousesShort: "Cónyuges",
     removeRecord: "Quitar registro", removeMarriageQ: "Se quitará de la lista y quedará en el historial con el motivo.", removed: "Registro quitado",
     errAfterHappens: "Regístrelo después de que ocurra.", errSpouses: "Escriba o elija a los dos cónyuges.", errTwoPeople: "Elija dos personas distintas.", errChooseDate: "Elija la fecha.",
-    waitObrerosTitle: "Muy pronto",
-    waitObrerosText: "«Pedir a Obrero» está casi listo. Ya puede probarlo en el modo práctica.",
     lastService: "Último culto",
     noTitle: "Sin título",
     errCitation: "Escriba al menos la primera cita bíblica.",
@@ -555,7 +554,6 @@ const own = {
     noCatalogYet: "Este proveedor todavía no tiene catálogo. Use «Otro artículo».",
     errNoItems: "Agregue al menos un artículo con cantidad.",
     orderSent: "Pedido enviado.",
-    waitLettersText: "Las cartas oficiales llevan firma, y las firmas llegan con la base de datos de Obreros. Mientras tanto puede usar las circulares, la biblioteca y los pedidos de literatura.",
     errTitleText: "Escriba el título y el texto.",
     errHttps: "El enlace debe empezar con https://",
     errAnswerPast: "La fecha de respuesta ya pasó.",
@@ -665,7 +663,7 @@ const own = {
     pr_pendiente: "Esperando respuesta",
     pr_rechazado: "Rechazado",
     pr_cancelado: "Cancelado",
-    preachingHelp: "El predicador recibe el aviso en su cuenta y confirma o rechaza. Nadie puede quedar con dos predicaciones el mismo día ni en un día que marcó como ausente.",
+    preachingHelp: "Cada persona recibe el aviso en su cuenta y acepta o rechaza. El mismo día puede tener otra participación en esta iglesia; nadie queda en dos iglesias a la vez ni en un día que marcó como ausente.",
     cancelWord: "Cancelar",
     noPreaching: "No hay predicaciones pedidas este mes.",
     cancelPreaching: "Cancelar predicación",
@@ -748,7 +746,7 @@ const own = {
     sMembers: "Miembros y familias", sSocieties: "Sociedades y departamentos", sBoard: "Directiva local", sDirectory: "Directorio de responsables", sStructure: "Iglesias y estructura",
     sEncargados: "Encargados y suplentes", sObreroDir: "Directorio de obreros", sPromotions: "Promociones", sSuspensions: "Suspensiones", sDocuments: "Documentos por aprobar", sSalidas: "Salidas y traslados",
     sServices: "Cultos y predicaciones", sCalendar: "Calendario de predicadores", sAskObrero: "Pedir a Obrero", sMeetings: "Reuniones", sCeremonies: "Ceremonias",
-    sLetters: "Cartas y anuncios", sCirculars: "Circulares", sLibrary: "Biblioteca", sLiterature: "Pedido de Literatura",
+    sCirculars: "Circulares", sLibrary: "Biblioteca", sLiterature: "Pedido de Literatura",
     sTrends: "Tendencias", sStats: "Estadísticas", sPortal: "Portal público",
     pos_encargado: "Encargado", pos_suplente: "Segundo a cargo / Suplente", pos_secretario: "Secretario", pos_tesorero: "Tesorero", pos_lider: "Líder", pos_otro: "Otra jerarquía", pos_ayudante: "Ayudante",
     st_active: "Activo", st_inactive: "Inactivo", st_moved: "Trasladado", st_deceased: "Fallecido",
@@ -1219,8 +1217,6 @@ const own = {
     marriedTo: "to {name}", spouseOtherChurch: "If the spouse is a member of another church, type their name.", spousesShort: "Spouses",
     removeRecord: "Remove record", removeMarriageQ: "It will leave the list and stay in the history with the reason.", removed: "Record removed",
     errAfterHappens: "Record it after it happens.", errSpouses: "Type or choose both spouses.", errTwoPeople: "Choose two different people.", errChooseDate: "Choose the date.",
-    waitObrerosTitle: "Very soon",
-    waitObrerosText: "\"Pedir a Obrero\" is almost ready. You can already try it in practice mode.",
     lastService: "Last service",
     noTitle: "No title",
     errCitation: "Enter at least the first Bible citation.",
@@ -1347,7 +1343,6 @@ const own = {
     noCatalogYet: "This supplier has no catalogue yet. Use \"Other item\".",
     errNoItems: "Add at least one item with a quantity.",
     orderSent: "Order sent.",
-    waitLettersText: "Official letters carry a signature, and signatures arrive with the Obreros database. Meanwhile you can use circulars, the library and literature orders.",
     errTitleText: "Enter the title and the text.",
     errHttps: "The link must start with https://",
     errAnswerPast: "The answer date is in the past.",
@@ -1457,7 +1452,7 @@ const own = {
     pr_pendiente: "Waiting for answer",
     pr_rechazado: "Declined",
     pr_cancelado: "Cancelled",
-    preachingHelp: "The preacher gets a notice in his account and accepts or declines. Nobody can be booked twice the same day or on a day marked away.",
+    preachingHelp: "Each person gets a notice in their account and accepts or declines. They may have another part at this church the same day; nobody is booked at two churches at once or on a day marked away.",
     cancelWord: "Cancel",
     noPreaching: "No preaching requested this month.",
     cancelPreaching: "Cancel preaching",
@@ -1540,7 +1535,7 @@ const own = {
     sMembers: "Members and families", sSocieties: "Societies and departments", sBoard: "Local board", sDirectory: "Directory of leaders", sStructure: "Churches and structure",
     sEncargados: "Leaders and deputies", sObreroDir: "Obrero directory", sPromotions: "Promotions", sSuspensions: "Suspensions", sDocuments: "Documents to approve", sSalidas: "Departures and moves",
     sServices: "Services and sermons", sCalendar: "Preaching calendar", sAskObrero: "Request a preacher", sMeetings: "Meetings", sCeremonies: "Ceremonies",
-    sLetters: "Letters and announcements", sCirculars: "Circulars", sLibrary: "Library", sLiterature: "Literature order",
+    sCirculars: "Circulars", sLibrary: "Library", sLiterature: "Literature order",
     sTrends: "Trends", sStats: "Statistics", sPortal: "Public portal",
     pos_encargado: "Encargado (leader)", pos_suplente: "Deputy (Suplente)", pos_secretario: "Secretary", pos_tesorero: "Treasurer", pos_lider: "Leader", pos_otro: "Other jerarquía", pos_ayudante: "Helper (Ayudante)",
     st_active: "Active", st_inactive: "Inactive", st_moved: "Moved", st_deceased: "Deceased",
@@ -1581,7 +1576,7 @@ const own = {
   },
 };
 
-const dict = { es: { ...SHARED.es, ...own.es, ...OBREROS.es }, en: { ...SHARED.en, ...own.en, ...OBREROS.en } };
+const dict = { es: { ...SHARED.es, ...own.es, ...OBREROS.es, ...PROGRAM.es }, en: { ...SHARED.en, ...own.en, ...OBREROS.en, ...PROGRAM.en } };
 
 let current = "es";
 try {

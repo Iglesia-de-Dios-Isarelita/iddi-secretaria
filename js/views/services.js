@@ -59,8 +59,8 @@ export async function render(view, app) {
 }
 
 // ---------- the record of one service ----------
-export const STEPS = ["canto", "oracion", "predicacion", "lectura_ley", "lectura", "otro"];
-const USUAL = ["canto", "oracion", "canto", "oracion", "predicacion", "canto", "lectura_ley"];   // the usual order (owner, 26 Dec 2026)
+export const STEPS = ["canto", "oracion", "predicacion", "lectura_ley", "ley", "lectura", "otro"];
+const USUAL = ["canto", "oracion", "canto", "oracion", "predicacion", "canto", "lectura_ley", "ley"];   // the usual order (owner, 26 Dec 2026)
 const VISIT = "__visit";
 
 /** Who did it: obreros of the church first, then other members, or a visitor whose name is written. */
@@ -107,7 +107,7 @@ async function serviceForm(app, churchId, row, canEdit, onDone, soc = null) {
         ${field(t("topic"), html`<select name="topic">${options(TOPICS.map((k) => [k, t("topic_" + k)]), r.topic, t("choose"))}</select>`)}</div>
       <div class="stack"><span class="field-label">${t("citations")}</span><div id="cites" class="stack">${cites.map(citeRow)}</div>
         ${ro ? "" : html`<button type="button" class="soft small-btn" id="add-cite">+ ${t("addCitation")}</button>`}</div>` };
-  bodies.lectura_ley = bodies.lectura;
+  bodies.lectura_ley = bodies.lectura; bodies.ley = (x) => whoField(people, t("svRead"), x.person, x.name);
   const stepCard = (x) => html`<li class="sv-step" data-step="${x.kind}"><div class="row between sv-head"><strong><span class="sv-n" aria-hidden="true"></span> ${t("svk_" + x.kind)}</strong>
       ${ro ? "" : html`<span class="row sv-tools"><button type="button" class="ghost" data-up aria-label="${t("svUp", { s: t("svk_" + x.kind) })}">↑</button><button type="button" class="ghost" data-down aria-label="${t("svDown", { s: t("svk_" + x.kind) })}">↓</button>
         ${x.kind === "predicacion" ? "" : html`<button type="button" class="ghost" data-rm aria-label="${t("svRemove", { s: t("svk_" + x.kind) })}">×</button>`}</span>`}</div>
@@ -120,7 +120,7 @@ async function serviceForm(app, churchId, row, canEdit, onDone, soc = null) {
       ${field(t("serviceType") + " *", html`<select name="service_type" required>${options(TYPES.map((k) => [k, t("st2_" + k)]), r.service_type)}</select>`)}
       ${soc || row ? html`<input type="hidden" name="society_id" value="${soc || r.society_id || ""}">` : field(t("serviceFor"), html`<select name="society_id">${options([["", t("wholeChurch")], ...socs.map((o) => [o.id, o.name])], "")}</select>`, t("serviceForHint"))}
     </fieldset>
-    <fieldset class="plain" id="sup" ${ro ? "disabled" : ""}>${whoField(people, t("svSuper"), r.superintendent_person, r.superintendent)}</fieldset>
+    <fieldset class="plain" id="sup" ${ro ? "disabled" : ""}>${whoField(people, t("svSuper"), r.superintendent_person, r.superintendent)}<p class="muted small" id="from-pg" hidden>${t("svFromProgram")}</p></fieldset>
     <fieldset class="plain stack" ${ro ? "disabled" : ""}><legend class="field-label">${t("svOrder")}</legend>${ro ? "" : html`<p class="muted small">${t("svOrderHelp")}</p>`}
       <ol class="sv-steps" id="steps">${steps.map(stepCard)}</ol>
       ${ro ? "" : html`<div class="row wrap" role="group" aria-label="${t("svAdd")}">${STEPS.filter((k) => k !== "predicacion").map((k) => html`<button type="button" class="soft small-btn" data-add="${k}">+ ${t("svk_" + k)}</button>`)}</div>`}</fieldset>
@@ -155,6 +155,14 @@ async function serviceForm(app, churchId, row, canEdit, onDone, soc = null) {
   });
   $$("[data-add]", m.el).forEach((b) => b.addEventListener("click", () => { const n = node(stepCard({ kind: b.dataset.add })); ol.append(n); wire(); n.scrollIntoView({ block: "center" }); const c = $("input, select", n); if (c) c.focus({ preventScroll: true }); }));
   wire();
+  // a new record takes the superintendente and the predicador from that day's schedule, unless they were already chosen
+  if (!row) { const auto = {}, put = (key, w, d) => { const sel = $("[data-who-sel]", w), txt = $("[data-who-txt]", w), now = sel.value + "|" + txt.value; if (sel.value && auto[key] !== now) return false;
+      const v = d ? d.person_id || VISIT : ""; if (d && d.person_id && ![...sel.options].some((o) => o.value === v)) sel.add(new Option(d.person, v), 1);
+      sel.value = v; txt.value = d && !d.person_id ? d.person : ""; $("[data-who-name]", w).hidden = v !== VISIT; txt.required = v === VISIT; auto[key] = sel.value + "|" + txt.value; return !!d; };
+    let turn = 0; const take = async () => { const mine = ++turn, day = f.service_date.value, org = f.society_id.value; if (!day) return;
+      const list = (await api.dutiesList(org || churchId, day, day).catch(() => [])).filter((d) => (d.society_id || "") === org && ["pendiente", "confirmado"].includes(d.status) && (org || d.service_type === f.service_type.value)); if (mine !== turn || !m.el.isConnected) return;
+      const a = put("sup", $("#sup [data-who]", f), list.find((d) => d.role === "superintendente")), b = put("pre", f.preacher_person.closest("[data-who]"), list.find((d) => d.role === "predicador")); $("#from-pg", f).hidden = !(a || b); };
+    [f.service_date, f.service_type, f.society_id].forEach((x) => x.addEventListener("change", take)); take(); }
   const op = $("#open-pres", m.el); if (op) op.addEventListener("click", async () => { try { window.open(await api.fileUrl(r.presentation_file), "_blank", "noopener"); } catch (x) { toast(friendlyError(x, t), "error"); } });
   const del = $("#del", m.el);
   if (del) del.addEventListener("click", () => {

@@ -179,11 +179,20 @@ export const followupUpdate = (id, status, note) => rpc("followup_update", { p_i
 export const followupSummary = (church) => rpc("followup_summary", { p_church: church });
 export const attendanceDays = (church, days = 12) => rpc("attendance_days", { p_church: church, p_days: days });
 export const personSetPreaches = (id, on) => rpc("person_set_preaches", { p_person: id, p_on: on });
-export const preachersList = (church, date) => rpc("preachers_list", { p_church: church, p_date: date || null });
-export const preachingList = (org, from, to) => rpc("preaching_list", { p_org: org, p_from: from, p_to: to });
-export const preachingAssign = (p) => rpc("preaching_assign", { p });
+// parts of a service (predicador, superintendente, dinámica…): one person at a time or a whole schedule
+export const dutyPeople = (church, society) => rpc("duty_people", { p_church: church, p_society: society || null });
+export const dutyDays = (church, society, from, to) => rpc("duty_days", { p_church: church, p_society: society || null, p_from: from, p_to: to });
+export const dutiesList = (org, from, to) => rpc("duties_list", { p_org: org, p_from: from, p_to: to });
+export const dutiesSave = (p) => rpc("duties_save", { p });
+export const requestRoles = (org) => rpc("preacher_request_roles", { p_org: org });
+// official letters
+export const lettersList = (org) => rpc("letters_list", { p_org: org });
+export const letterGet = (id, org) => rpc("letter_get", { p_id: id, p_org: org });
+export const letterSend = (p, sig) => rpc("letter_send", { p, p_sig: sig });
+export const letterDecide = (id, org, ok, note, sig) => rpc("letter_decide", { p_id: id, p_org: org, p_ok: ok, p_note: note || null, p_sig: sig });
+export const letterCancel = (id, reason) => rpc("letter_cancel", { p_id: id, p_reason: reason });
 export const preachingCancel = (id, reason) => rpc("preaching_cancel", { p_id: id, p_reason: reason });
-export const myPreaching = () => rpc("my_preaching", {});
+export const myPreaching = () => rpc("my_duties");
 export const preachingAnswer = (id, accept, note) => rpc("preaching_answer", { p_id: id, p_accept: accept, p_note: note || null });
 export const myUnavailable = () => rpc("my_unavailable", {});
 export const unavailableAdd = (from, to, note) => rpc("unavailable_add", { p_from: from, p_to: to, p_note: note || null });
